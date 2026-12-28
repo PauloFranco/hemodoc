@@ -361,6 +361,24 @@ test "export: assessment JSONL lines parse and markdown contains headings, optio
     assert doc_md.contains("warning replacement_chars")
 }
 
+test "export: document markdown skips duplicate title heading and keeps preamble" {
+    let doc = hemodoc.doc.parse_document_text(
+        "mem:preamble",
+        "Official Title\nIntro paragraph about the document.\n## Scope\nThe scope body",
+        hemodoc.doc.default_noise_rules()
+    )
+    assert doc.title == "Official Title"
+    assert doc.sections.len() >= 2
+    assert doc.sections[0].heading.trim() == doc.title.trim()
+    assert doc.sections[0].body.contains("Intro paragraph about the document.")
+    let md = hemodoc.export.encode_document_markdown(doc)
+    assert md.contains("# Official Title")
+    assert !md.contains("## Official Title")
+    assert md.contains("Intro paragraph about the document.")
+    assert md.contains("## Scope")
+    assert md.contains("The scope body")
+}
+
 test "manifest: valid multi-job parse, invalid profile, missing id, and filter_jobs" {
     let json = "{\"version\":\"1.0\",\"jobs\":[{\"id\":\"doc-1\",\"title\":\"Manual\",\"profile\":\"document\",\"inputUrl\":\"https://example.com/a.pdf\",\"localInput\":\"inbox/a.pdf\",\"answerKeyUrl\":\"\",\"localAnswerKey\":\"\",\"supplemental\":[],\"booklet\":\"\",\"splitOffset\":0,\"manualDownload\":false,\"metadata\":{\"lang\":\"pt\"}},{\"id\":\"tf-1\",\"title\":\"TF\",\"profile\":\"true_false\",\"inputUrl\":\"https://example.com/b.pdf\",\"localInput\":\"b.pdf\",\"answerKeyUrl\":\"https://example.com/b-key.pdf\",\"localAnswerKey\":\"b-key.pdf\",\"supplemental\":[{\"role\":\"part2\",\"url\":\"https://example.com/b2.pdf\",\"localPath\":\"b2.pdf\"}],\"booklet\":\"Type 1\",\"splitOffset\":10,\"manualDownload\":true,\"metadata\":{}},{\"id\":\"mc-1\",\"title\":\"MC\",\"profile\":\"multiple_choice\",\"inputUrl\":\"https://example.com/c.pdf\",\"localInput\":\"c.pdf\",\"manualDownload\":false}]}"
     let m = hemodoc.manifest.parse_manifest(json)?

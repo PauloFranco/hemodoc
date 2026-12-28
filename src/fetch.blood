@@ -362,21 +362,42 @@ pub fn fetch_pdf_bytes(initial_url: str, cfg: FetchConfig) -> Vec<u8> needs { Ht
     resp.body
 }
 
+@derive(Copy, Eq, Show)
+pub struct DownloadOptions {
+    pub require_pdf: bool
+    pub overwrite: bool
+}
+
+pub fn default_download_options() -> DownloadOptions {
+    DownloadOptions { require_pdf: false, overwrite: false }
+}
+
+pub fn pdf_download_options() -> DownloadOptions {
+    DownloadOptions { require_pdf: true, overwrite: false }
+}
+
+pub fn DownloadOptions.with_require_pdf(o: DownloadOptions, require_pdf: bool) -> DownloadOptions {
+    DownloadOptions { require_pdf, ..o }
+}
+
+pub fn DownloadOptions.with_overwrite(o: DownloadOptions, overwrite: bool) -> DownloadOptions {
+    DownloadOptions { overwrite, ..o }
+}
+
 /// Downloads a URL to `dest_path`. Returns false when the file exists and `overwrite` is false.
 pub fn download_file(
     url: str,
     dest_path: str,
-    require_pdf: bool,
-    overwrite: bool,
+    opts: DownloadOptions,
     cfg: FetchConfig
 ) -> bool needs { HttpTransport, std.sys.Fs } fails { FetchError } {
     let exists = try { std.sys.Fs.exists(dest_path)? } catch {
         std.sys.IoError { .. } => false
     }
-    if exists && !overwrite {
+    if exists && !opts.overwrite {
         return false
     }
-    let body = if require_pdf {
+    let body = if opts.require_pdf {
         fetch_pdf_bytes(url, cfg)?
     } else {
         fetch_bytes(url, cfg)?.body

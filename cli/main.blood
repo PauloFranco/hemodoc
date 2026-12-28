@@ -708,7 +708,7 @@ priv fn fetch_config(max_bytes: u64) -> hemodoc.fetch.FetchConfig {
 priv fn cmd_fetch(url: str, out: str, require_pdf: bool, overwrite: bool, max_bytes: u64) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError, std.sys.IoError } {
     let cfg = fetch_config(max_bytes)
     let wrote = provide { hemodoc.fetch.HttpTransport.CurlCli } {
-        try { hemodoc.fetch.download_file(url, out, require_pdf, overwrite, cfg)? } catch {
+        try { hemodoc.fetch.download_file(url, out, hemodoc.fetch.default_download_options().with_require_pdf(require_pdf).with_overwrite(overwrite), cfg)? } catch {
             hemodoc.fetch.FetchError { message } => fail RuntimeError { message }
         }
     }
@@ -749,7 +749,7 @@ priv fn cmd_crawl(
                 let pdf_url = res.pdf_urls[i]
                 let dest = std.path.join(download_dir, url_filename(pdf_url))
                 try {
-                    let _ = hemodoc.fetch.download_file(pdf_url, dest, true, false, cfg.fetch)?
+                    let _ = hemodoc.fetch.download_file(pdf_url, dest, hemodoc.fetch.pdf_download_options(), cfg.fetch)?
                 } catch {
                     hemodoc.fetch.FetchError { message } => {
                         res.errors.push("download '$pdf_url': $message")

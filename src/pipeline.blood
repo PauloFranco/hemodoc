@@ -148,7 +148,7 @@ pub fn fetch_and_extract_pdf(
     fetch_cfg: hemodoc.fetch.FetchConfig,
     rules: hemodoc.doc.NoiseRules
 ) -> hemodoc.doc.Document needs { hemodoc.fetch.HttpTransport, hemodoc.pdf.PdfExtractor, std.sys.Fs } fails { PipelineError } {
-    try { let _ = hemodoc.fetch.download_file(url, dest_path, true, false, fetch_cfg)?; } catch {
+    try { let _ = hemodoc.fetch.download_file(url, dest_path, hemodoc.fetch.pdf_download_options(), fetch_cfg)?; } catch {
         hemodoc.fetch.FetchError { message } => fail wrap_fetch(message)
     }
     extract_doc(dest_path, rules)?
@@ -219,7 +219,7 @@ pub fn fetch_job_files(
             continue
         }
         let require_pdf = ends_with_pdf(t.dest) || ends_with_pdf(t.url)
-        let wrote = try { hemodoc.fetch.download_file(t.url, t.dest, require_pdf, false, cfg)? } catch {
+        let wrote = try { hemodoc.fetch.download_file(t.url, t.dest, hemodoc.fetch.default_download_options().with_require_pdf(require_pdf), cfg)? } catch {
             hemodoc.fetch.FetchError { message } => {
                 summary.errors.push("job '${job.id}': $message")
                 continue
