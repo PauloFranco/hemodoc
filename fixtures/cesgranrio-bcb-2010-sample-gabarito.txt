@@ -1,0 +1,10 @@
+# FIXTURE DE TESTE SINTÉTICA — Gabarito cesgranrio_mc5 (BCB 2010 - Múltiplos Cadernos)
+# Extrato estrutural representativo para testes automatizados de parsing; sem conteúdo proprietário de terceiros.
+
+BANCO CENTRAL DO BRASIL – EDITAL Nº 01/2009
+GABARITOS OFICIAIS DEFINITIVOS – ÁREA 1
+
+QUESTÃO   GABARITO 1 VERDE   GABARITO 2 AZUL
+01        B                  D
+02        D                  A
+03        ANULADA            C

@@ -1,0 +1,30 @@
+# FIXTURE DE TESTE SINTÉTICA — Perfil fcc_mc5 (BCB 2006 - Tipo 001)
+# Extrato estrutural representativo para testes automatizados de parsing; sem conteúdo proprietário de terceiros.
+
+BANCO CENTRAL DO BRASIL – EDITAL Nº 01/2005
+CADERNO TIPO 001 – CONHECIMENTOS GERAIS
+
+Atenção: As questões de números 1 e 2 referem-se ao texto seguinte.
+
+A estabilidade de preços constitui requisito essencial para o planejamento econômico de famílias e empresas. Quando a inflação permanece sob controle, os prazos médios de financiamento se alongam e os investimentos produtivos tendem a crescer de maneira sustentável.
+
+1. De acordo com o texto, um efeito associado à estabilidade de preços é:
+(A) o alongamento dos prazos médios de financiamento.
+(B) a retração permanente dos investimentos produtivos.
+(C) a substituição das regras orçamentárias por metas cambiais.
+(D) o encarecimento compulsório das operações de longo prazo.
+(E) a extinção do planejamento econômico das famílias.
+
+2. No período "Quando a inflação permanece sob controle, os prazos médios de financiamento se alongam", a oração introduzida por "Quando" expressa circunstância de:
+(A) concessão.
+(B) causa exclusiva.
+(C) finalidade.
+(D) consequência.
+(E) tempo.
+
+3. No âmbito das finanças públicas e da política monetária, a operação em mercado aberto realizada pelo Banco Central com títulos públicos tem por objetivo imediato:
+(A) fixar o orçamento anual dos municípios.
+(B) regular a liquidez monetária da economia.
+(C) arrecadar impostos estaduais sobre circulação de mercadorias.
+(D) fiscalizar contratos privados de locação comercial.
+(E) aprovar leis complementares no Congresso Nacional.

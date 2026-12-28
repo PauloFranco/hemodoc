@@ -1,0 +1,156 @@
+{
+  "$schema": "../../../database/seed_packs/pack.schema.json",
+  "exams": [
+    {
+      "id": "bcb-2024-analista-economia",
+      "organ": "Banco Central do Brasil",
+      "cargo": "bcb_auditor_economia",
+      "cargoLabel": "Analista (atual Auditor do BCB) – Economia e Finanças",
+      "year": 2024,
+      "banca": "Cebraspe",
+      "editalCode": "Edital nº 01/2024",
+      "questionFormat": "true_false",
+      "totalQuestions": 120,
+      "scoringSummary": "120 itens Certo/Errado (1 acerto = +1, 1 erro = -1): 50 de Conhecimentos Básicos e 70 de Conhecimentos Específicos em Economia e Finanças.",
+      "disciplinesSummary": [
+        { "name": "Língua Portuguesa", "questions": 20, "weight": 1, "scope": "basicos" },
+        { "name": "Noções de Lógica e Estatística", "questions": 10, "weight": 1, "scope": "basicos" },
+        { "name": "Direito Administrativo", "questions": 10, "weight": 1, "scope": "basicos" },
+        { "name": "Fundamentos de Macroeconomia e Microeconomia", "questions": 10, "weight": 1, "scope": "basicos" },
+        { "name": "Macroeconomia e Política Monetária", "questions": 20, "weight": 1, "scope": "especificos" },
+        { "name": "Microeconomia e Finanças", "questions": 15, "weight": 1, "scope": "especificos" },
+        { "name": "Estatística e Econometria", "questions": 15, "weight": 1, "scope": "especificos" },
+        { "name": "Contabilidade de Instituições Financeiras (COSIF)", "questions": 20, "weight": 1, "scope": "especificos" }
+      ]
+    },
+    {
+      "id": "bnb-2014-analista-bancario",
+      "organ": "Banco do Nordeste",
+      "cargo": "analista_bancario",
+      "cargoLabel": "Analista Bancário 1 (Nível Médio)",
+      "year": 2014,
+      "banca": "FGV",
+      "editalCode": "Edital nº 01/2014",
+      "questionFormat": "multiple_choice_5",
+      "totalQuestions": 60,
+      "scoringSummary": "60 questões de múltipla escolha (A–E) elaboradas pela FGV — referência direta para o próximo certame do BNB.",
+      "disciplinesSummary": [
+        { "name": "Língua Portuguesa", "questions": 15, "weight": 1, "scope": "basicos" },
+        { "name": "Matemática e Raciocínio Lógico", "questions": 15, "weight": 1, "scope": "basicos" },
+        { "name": "Conhecimentos Bancários", "questions": 30, "weight": 2, "scope": "especificos" }
+      ]
+    }
+  ],
+  "topics": [
+    {
+      "id": "bcb-fixture-lp-interpretacao",
+      "cargoScope": "bcb_todos",
+      "discipline": "Língua Portuguesa",
+      "name": "Compreensão, Inferência e Reescrita",
+      "subtopic": "Ideias principais, crase e equivalência semântica",
+      "description": "Análise de inferências textuais e correção gramatical em textos institucionais e econômicos."
+    },
+    {
+      "id": "lp-reescrita-semantica",
+      "cargoScope": "ambos",
+      "discipline": "Língua Portuguesa",
+      "name": "Reescrita e Equivalência Semântica",
+      "subtopic": "Coesão, paráfrase e sentido original",
+      "description": "Preservação de sentido e correção gramatical ao substituir conectivos e estruturas sintáticas."
+    }
+  ],
+  "question_models": [
+    {
+      "id": "mod-bcb-inferencia-textual",
+      "topicId": "bcb-fixture-lp-interpretacao",
+      "discipline": "Língua Portuguesa",
+      "name": "Inferência e Reescrita em Itens Certo/Errado",
+      "signature": "Apresenta texto-base institucional seguido de assertivas pontuais sobre inferência ou emprego de crase.",
+      "examplePattern": "Verifica se a substituição verbal ou vocabular altera sentido original ou exige sinal indicativo de crase.",
+      "typicalBancas": ["Cebraspe", "FGV"]
+    },
+    {
+      "id": "mod-reescrita-equivalencia",
+      "topicId": "lp-reescrita-semantica",
+      "discipline": "Língua Portuguesa",
+      "name": "Reescrita e Equivalência Semântica",
+      "signature": "Apresenta frase do texto-base e pede a reescrita que preserva sentido original e correção gramatical.",
+      "examplePattern": "Substituição de conectivos concessivos e adversativos com manutenção do valor semântico adequado.",
+      "typicalBancas": ["FGV", "Cebraspe", "Cesgranrio"]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-fixture-bcb-2024-eco-01",
+      "examId": "bcb-2024-analista-economia",
+      "cargo": "bcb_auditor_economia",
+      "year": 2024,
+      "banca": "Cebraspe",
+      "number": 1,
+      "discipline": "Língua Portuguesa",
+      "topicId": "bcb-fixture-lp-interpretacao",
+      "topicName": "Compreensão, Inferência e Reescrita",
+      "questionModelId": "mod-bcb-inferencia-textual",
+      "questionModelName": "Inferência e Reescrita em Itens Certo/Errado",
+      "questionFormat": "true_false",
+      "stem": "Amostra de validação — Texto I: A autonomia operacional da autoridade monetária contribui para a ancoragem das expectativas de inflação. Em cenários de volatilidade externa, a comunicação transparente reduz incertezas. Julgue o item: Infere-se do texto que a transparência na comunicação colabora para a previsibilidade dos agentes econômicos.",
+      "options": [
+        { "key": "C", "text": "Certo" },
+        { "key": "E", "text": "Errado" }
+      ],
+      "correctAnswer": "C",
+      "isAnnulled": false,
+      "origin": "oficial",
+      "explanation": "Item sintético de validação do contrato de importação: o texto afirma expressamente que a comunicação transparente reduz incertezas e auxilia os agentes econômicos."
+    },
+    {
+      "id": "q-fixture-bcb-2024-eco-03",
+      "examId": "bcb-2024-analista-economia",
+      "cargo": "bcb_auditor_economia",
+      "year": 2024,
+      "banca": "Cebraspe",
+      "number": 3,
+      "discipline": "Língua Portuguesa",
+      "topicId": "bcb-fixture-lp-interpretacao",
+      "topicName": "Compreensão, Inferência e Reescrita",
+      "questionModelId": "mod-bcb-inferencia-textual",
+      "questionModelName": "Inferência e Reescrita em Itens Certo/Errado",
+      "questionFormat": "true_false",
+      "stem": "Amostra de validação — Texto I: Julgue o item: O emprego do acento indicativo de crase seria obrigatório na expressão \"a ancoragem\", caso a forma verbal \"contribui para\" fosse substituída por \"visa\".",
+      "options": [
+        { "key": "C", "text": "Certo" },
+        { "key": "E", "text": "Errado" }
+      ],
+      "correctAnswer": "ANULADA",
+      "isAnnulled": true,
+      "origin": "oficial",
+      "explanation": "Item sintético de validação marcado como X no gabarito definitivo de amostra, convertido para ANULADA com isAnnulled=true."
+    },
+    {
+      "id": "q-fixture-bnb-2014-ab-01",
+      "examId": "bnb-2014-analista-bancario",
+      "cargo": "analista_bancario",
+      "year": 2014,
+      "banca": "FGV",
+      "number": 1,
+      "discipline": "Língua Portuguesa",
+      "topicId": "lp-reescrita-semantica",
+      "topicName": "Reescrita e Equivalência Semântica",
+      "questionModelId": "mod-reescrita-equivalencia",
+      "questionModelName": "Reescrita e Equivalência Semântica",
+      "questionFormat": "multiple_choice_5",
+      "stem": "Amostra de validação — No período \"O banco ampliou a carteira de microcrédito produtivo; entretanto, preservou parâmetros prudentes de avaliação de risco\", a substituição do conectivo \"entretanto\" mantém o sentido original em:",
+      "options": [
+        { "key": "A", "text": "Portanto, desde que acompanhado de ponto e vírgula em oração conclusiva." },
+        { "key": "B", "text": "Porquanto, visto que estabelece relação causal entre os enunciados." },
+        { "key": "C", "text": "Contudo, mantendo o valor adversativo entre expansão e gestão de risco." },
+        { "key": "D", "text": "Conforme, indicando conformidade estrita entre as duas ações descritas." },
+        { "key": "E", "text": "Logo, reforçando ideia de consequência imediata da decisão de crédito." }
+      ],
+      "correctAnswer": "C",
+      "isAnnulled": false,
+      "origin": "oficial",
+      "explanation": "Item sintético de validação do perfil FGV: \"entretanto\" e \"contudo\" são conectivos adversativos equivalentes."
+    }
+  ]
+}

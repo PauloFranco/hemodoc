@@ -1,0 +1,15 @@
+# FIXTURE DE TESTE SINTÉTICA — Gabarito fgv_mc5 (BNB 2014 Analista Bancário 1 - Múltiplos Cadernos)
+# Extrato estrutural representativo para testes automatizados de parsing; sem conteúdo proprietário de terceiros.
+
+Banco do Nordeste Concurso Público 2014 FGV – Projetos
+GABARITO OFICIAL DEFINITIVO
+
+Analista Bancario 1 – Tipo 1 – Branca
+1   2   3   4   5   6   7   8   9   10  11  12  13  14  15  16  17  18  19  20
+C   B   *   A   D   E   B   C   A   D   E   B   C   D   A   E   B   C   D   A
+
+Analista Bancario 1 – Tipo 2 – Verde
+1   2   3   4   5   6   7   8   9   10  11  12  13  14  15  16  17  18  19  20
+A   D   E   *   B   C   D   A   E   B   C   D   A   E   B   C   D   A   B   E
+
+(*) Questão anulada
