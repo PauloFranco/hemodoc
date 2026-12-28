@@ -19,7 +19,7 @@ Source: [`cli/main.blood`](../cli/main.blood).
 ## Meta commands
 
 ```text
-hemodoc --version | -V | version    Prints: hemodoc 0.2.0
+hemodoc --version | -V | version    Prints: hemodoc 0.3.0
 hemodoc --help | -h | help          Prints usage for all six subcommands
 ```
 
@@ -31,7 +31,7 @@ hemodoc --help | -h | help          Prints usage for all six subcommands
 hemodoc inspect <file.pdf> [--format json|text]
 ```
 
-Reads file bytes, runs `hemodoc.pdf.inspect_pdf_bytes`, and outputs `encode_pdf_info_json` or a text summary.
+Reads file bytes, runs `hemodoc.pdf.inspect_pdf_bytes` (backed by `bloodletting.inspect` for exact xref/ObjStm page counts, `/Encrypt`, and `/ToUnicode` detection), and outputs `encode_pdf_info_json` or a text summary.
 
 - Default `--format`: `text`
 
@@ -39,11 +39,10 @@ Reads file bytes, runs `hemodoc.pdf.inspect_pdf_bytes`, and outputs `encode_pdf_
 
 ```text
 hemodoc extract <file> [--format md|json|text] [--out <path>]
-                [--from-text] [--bpdf-bin <path>]
-                [--strip-line <text>] [--no-default-noise]
+                [--from-text] [--strip-line <text>] [--no-default-noise]
 ```
 
-Uses `PdfExtractor.PlainText` when `--from-text` is passed, otherwise `PdfExtractor.BpdfCli` (default binary `"bpdf"`). Pass `--strip-line <text>` (repeatable) to drop extra noise lines, and `--no-default-noise` to disable `default_noise_rules()`.
+Uses `PdfExtractor.PlainText` when `--from-text` is passed, otherwise pure-Blood `PdfExtractor.Native` (`bloodletting@v0.1.0`, zero external PDF binary, no `std.sys.Process`). Pass `--strip-line <text>` (repeatable) to drop extra noise lines, and `--no-default-noise` to disable `default_noise_rules()`.
 
 | `--format` | Output |
 | --- | --- |
@@ -81,11 +80,11 @@ hemodoc parse --profile <document|true_false|multiple_choice> --input <path>
               [--supplemental-key <path>] [--booklet <label>]
               [--split-offset N] [--lang en|pt]
               [--format json|jsonl|md] [--out <path>]
-              [--from-text] [--bpdf-bin <path>] [--strip-line <text>]
+              [--from-text] [--strip-line <text>]
 ```
 
 - `document`: accepts `json` or `md` (`jsonl` returns exit code `2`). Supports repeatable `--strip-line <text>`.
-- `true_false` / `multiple_choice`: uses `portuguese_tf_config` when `--lang pt`, else `default_tf_config` / `default_mc_config`; `KeyLayout.Auto` for keys; `ItemClassifier.Noop`. Warnings go to stderr.
+- `true_false` / `multiple_choice`: uses `portuguese_tf_config` when `--lang pt`, else `default_tf_config` / `default_mc_config`; `KeyLayout.Auto` for keys; `ItemClassifier.Noop`. Uses `PdfExtractor.Native` by default when `--from-text` is omitted. Warnings go to stderr.
 
 ### `run`
 
@@ -93,12 +92,12 @@ hemodoc parse --profile <document|true_false|multiple_choice> --input <path>
 hemodoc run --manifest <path> [--job <id>] [--profile <p>]
             [--inbox-dir <dir>] [--out-dir <dir>]
             [--format json|jsonl|md] [--offline] [--from-text]
-            [--bpdf-bin <path>]
 ```
 
 Runs `parse_manifest` → `filter_jobs` → `fetch_job_files` → `pipeline.run_job`.
 
 - `--offline` binds `HttpTransport.Unavailable` (reads local inbox files only).
+- Uses `PdfExtractor.PlainText` when `--from-text` is passed, otherwise `PdfExtractor.Native`.
 - Writes `<out-dir>/<job.id>.<ext>`.
 
 ## Offline fixture smoke

@@ -27,7 +27,7 @@
   <!-- Sheet header -->
   <g font-family="ui-monospace, 'IBM Plex Mono', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">
     <text x="40" y="42" fill="#dc1f3a" font-size="11" font-weight="700" letter-spacing="2">PLATE 01 // PIPELINE &amp; SERVICE EFFECTS</text>
-    <text x="1080" y="42" fill="#686868" font-size="11" text-anchor="end" letter-spacing="1">HEMODOC 0.2.0 · BLOOD 0.0.25</text>
+    <text x="1080" y="42" fill="#686868" font-size="11" text-anchor="end" letter-spacing="1">HEMODOC 0.3.0 · BLOOD 0.0.25</text>
     <line x1="40" y1="56" x2="1080" y2="56" stroke="#2b2424" stroke-width="1"/>
 
     <!-- Section label: stages -->
@@ -140,7 +140,7 @@
       <rect width="330" height="98" fill="#131010" stroke="#dc1f3a" stroke-width="1"/>
       <text x="18" y="26" fill="#dc1f3a" font-size="10" font-weight="700" letter-spacing="1.4">SERVICE // hemodoc.pdf</text>
       <text x="18" y="50" fill="#f4f1ea" font-size="15" font-weight="700">PdfExtractor</text>
-      <text x="18" y="76" fill="#a2a2a2" font-size="11">BpdfCli · PlainText · Stub · MapStub</text>
+      <text x="18" y="76" fill="#a2a2a2" font-size="11">Native · PlainText · Stub · MapStub</text>
     </g>
 
     <!-- Effect 3: ItemClassifier -->
@@ -153,6 +153,6 @@
 
     <!-- Footer caption -->
     <text x="40" y="508" fill="#686868" font-size="10">Pure transforms stay effect-free. Callers bind I/O layers at CLI, worker, or test boundaries.</text>
-    <text x="1080" y="508" fill="#686868" font-size="10" text-anchor="end">ZERO THIRD-PARTY BLOOD DEPS</text>
+    <text x="1080" y="508" fill="#686868" font-size="10" text-anchor="end">BLOODLETTING PDF ENGINE · ZERO EXT BIN</text>
   </g>
 </svg>

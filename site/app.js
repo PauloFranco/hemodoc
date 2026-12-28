@@ -68,7 +68,7 @@
 
   // Hero install tabs
   const INSTALL_SNIPPETS = {
-    dep: 'blood pkg add github:PauloFranco/hemodoc@v0.2.0 --caps Fs,Process',
+    dep: 'blood pkg add github:PauloFranco/hemodoc@v0.3.0 --caps Fs,Process',
     cli: 'blood build hemodoc_cli.main --release',
     agent: 'Set up hemodoc from https://github.com/PauloFranco/hemodoc and read skills/hemodoc/SKILL.md.',
     smoke: 'hemodoc run --manifest fixtures/sample-manifest.json --inbox-dir fixtures \\\n    --out-dir /tmp/hemodoc-out --from-text --offline --format json'
@@ -93,7 +93,7 @@
       code:
 `<span class="tk-k">provide</span> <span class="tk-p">{</span>
     hemodoc.fetch.HttpTransport.CurlCli<span class="tk-p">,</span>
-    hemodoc.pdf.PdfExtractor.BpdfCli(<span class="tk-s">"bpdf"</span>)<span class="tk-p">,</span>
+    hemodoc.pdf.PdfExtractor.Native<span class="tk-p">,</span>
     hemodoc.structured.classifier.ItemClassifier.KeywordRules(rules<span class="tk-p">,</span> <span class="tk-s">"General"</span>)
 <span class="tk-p">}</span> <span class="tk-p">{</span>
     <span class="tk-k">let</span> doc = hemodoc.doc.extract_document(<span class="tk-s">"report.pdf"</span><span class="tk-p">,</span> rules_noise)?
@@ -101,9 +101,9 @@
 <span class="tk-p">}</span>`,
       caps: [
         ['std.sys.Fs', 'GRANTED', 'active'],
-        ['std.sys.Process', 'GRANTED (curl, bpdf)', 'active'],
+        ['std.sys.Process', 'GRANTED (curl only)', 'active'],
         ['Public Network (TLS 1.2/1.3)', 'ALLOWED · NO -L', 'active'],
-        ['Deterministic Replay', 'EXTERNAL I/O', 'denied']
+        ['PDF Engine (bloodletting)', 'PURE BLOOD · IN-PROC', 'active']
       ]
     },
     offline: {
@@ -190,9 +190,10 @@
     extract: {
       title: '03 EXTRACT — hemodoc.pdf & hemodoc.doc',
       sig: 'needs { PdfExtractor } fails { PdfError }',
-      desc: 'Inspects PDF magic, encryption (/Encrypt), page estimate, and /ToUnicode presence. Extracts text via BpdfCli, PlainText, Stub, or MapStub, splits form-feed pages, strips noise, and detects headings.',
+      desc: 'Delegates inspection to bloodletting.inspect for exact xref/ObjStm page counts, encryption (/Encrypt), and /ToUnicode presence. Extracts text via extract_pdf_bytes, Native, PlainText, Stub, or MapStub, splits form-feed pages, strips noise, and detects headings.',
       code:
 `<span class="tk-k">let</span> info = hemodoc.pdf.inspect_pdf_bytes(bytes.view_of())?
+<span class="tk-k">let</span> raw = hemodoc.pdf.extract_pdf_bytes(bytes.view_of())?
 <span class="tk-k">let</span> doc = hemodoc.doc.extract_document(<span class="tk-s">"report.pdf"</span><span class="tk-p">,</span> hemodoc.doc.default_noise_rules())?`
     },
     parse: {
@@ -237,20 +238,19 @@
   const CLI_DOCS = {
     inspect: {
       usage: 'hemodoc inspect <file.pdf> [--format json|text]',
-      desc: 'Reads bytes, runs inspect_pdf_bytes, and reports encryption (/Encrypt), /Type /Page estimate, and /ToUnicode usage.',
+      desc: 'Reads bytes, runs inspect_pdf_bytes (backed by bloodletting.inspect), and reports encryption (/Encrypt), exact xref/ObjStm page count, and /ToUnicode usage.',
       flags: [
         ['--format json|text', 'Output format (default: text)']
       ],
       sample: '$ hemodoc inspect report.pdf --format json'
     },
     extract: {
-      usage: 'hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--bpdf-bin <path>] [--strip-line <text>] [--no-default-noise]',
-      desc: 'Extracts pages, strips noise, and emits Markdown (default), JSON, or plain full_text. Writes --out atomically.',
+      usage: 'hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--strip-line <text>] [--no-default-noise]',
+      desc: 'Extracts pages with pure-Blood PdfExtractor.Native (bloodletting@v0.1.0) or PlainText, strips noise, and emits Markdown (default), JSON, or plain full_text. Writes --out atomically.',
       flags: [
         ['--format md|json|text', 'Output serializer (default: md)'],
         ['--out <path>', 'Write atomically instead of stdout'],
         ['--from-text', 'Use PdfExtractor.PlainText for .txt input'],
-        ['--bpdf-bin <path>', 'Custom sn41lz/bpdf binary (default: "bpdf")'],
         ['--strip-line <text>', 'Repeatable extra line pattern to strip'],
         ['--no-default-noise', 'Disable default_noise_rules()']
       ],
@@ -281,8 +281,8 @@
       sample: '$ hemodoc crawl https://example.org/docs/ --max-depth 2 --pdf-only --format json'
     },
     parse: {
-      usage: 'hemodoc parse --profile <document|true_false|multiple_choice> --input <path> [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>] [--booklet <label>] [--split-offset N] [--lang en|pt] [--format json|jsonl|md] [--out <path>] [--from-text] [--bpdf-bin <path>] [--strip-line <text>]',
-      desc: 'Parses documents or structured true/false and multiple-choice booklets with KeyLayout.Auto. document rejects jsonl (exit 2).',
+      usage: 'hemodoc parse --profile <document|true_false|multiple_choice> --input <path> [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>] [--booklet <label>] [--split-offset N] [--lang en|pt] [--format json|jsonl|md] [--out <path>] [--from-text] [--strip-line <text>]',
+      desc: 'Parses documents or structured true/false and multiple-choice booklets with KeyLayout.Auto. Uses PdfExtractor.Native by default when --from-text is omitted. document rejects jsonl (exit 2).',
       flags: [
         ['--profile', 'document, true_false, or multiple_choice'],
         ['--answer-key', 'Main answer key file (KeyLayout.Auto)'],
@@ -295,14 +295,14 @@
       sample: '$ hemodoc parse --profile true_false --input fixtures/sample-tf-quiz.txt \\\n    --answer-key fixtures/sample-tf-key.txt --from-text --format json'
     },
     run: {
-      usage: 'hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>] [--out-dir <dir>] [--format json|jsonl|md] [--offline] [--from-text] [--bpdf-bin <path>]',
+      usage: 'hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>] [--out-dir <dir>] [--format json|jsonl|md] [--offline] [--from-text]',
       desc: 'Executes parse_manifest -> filter_jobs -> fetch_job_files -> pipeline.run_job and writes <out-dir>/<job.id>.<ext>.',
       flags: [
         ['--manifest <path>', 'JSON file matching manifest.schema.json'],
         ['--job <id> / --profile <p>', 'Filter manifest jobs'],
         ['--inbox-dir / --out-dir', 'Local input cache and output directory'],
         ['--offline', 'Bind HttpTransport.Unavailable (local only)'],
-        ['--from-text / --bpdf-bin', 'Select PlainText or BpdfCli extractor']
+        ['--from-text', 'Use PlainText instead of default Native (bloodletting) extractor']
       ],
       sample: '$ hemodoc run --manifest fixtures/sample-manifest.json --inbox-dir fixtures \\\n    --out-dir /tmp/hemodoc-out --from-text --offline --format json'
     }
@@ -476,7 +476,7 @@
   const MODULES = [
     ['hemodoc.text', 'core', 'UTF-8 helpers: slugs, Latin-1 folding, newline/control sanitizing.', 'src/text.blood'],
     ['hemodoc.json', 'core', 'RFC 8259 writers (JsonObj, FieldSep) and borrowing std.json.Value readers.', 'src/json.blood'],
-    ['hemodoc.pdf', 'extract', '%PDF- magic inspection and pluggable PdfExtractor service.', 'src/pdf.blood'],
+    ['hemodoc.pdf', 'extract', 'Pure-Blood bloodletting inspection, extract_pdf_bytes, and PdfExtractor.Native service.', 'src/pdf.blood'],
     ['hemodoc.doc', 'extract', 'Pages, noise stripping, heading detection, extract_document.', 'src/doc.blood'],
     ['hemodoc.fetch', 'network', 'Per-hop SSRF HTTP GET (fetch_bytes, fetch_pdf_bytes, DownloadOptions, download_file).', 'src/fetch.blood'],
     ['hemodoc.crawl', 'network', 'RFC 9309 robots.txt, HTML link discovery, bounded BFS crawl.', 'src/crawl.blood'],

@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | `01 FETCH` | `hemodoc.fetch` | Per-hop SSRF validation, redirect loop without `curl -L`, size cap, `%PDF-` check |
 | `02 CRAWL` | `hemodoc.crawl` | RFC 9309 `robots.txt` rules, HTML `<a href>` discovery, bounded BFS |
-| `03 EXTRACT` | `hemodoc.pdf`, `hemodoc.doc` | `%PDF-` header inspection, pluggable text extraction, page splits, noise rules, headings |
+| `03 EXTRACT` | `hemodoc.pdf`, `hemodoc.doc` | `bloodletting` xref/ObjStm inspection, pure-Blood text extraction, page splits, noise rules, headings |
 | `04 PARSE` | `hemodoc.structured.*` | True/false and multiple-choice booklets, `KeyLayout.Auto` answer keys, keyword classification |
 | `05 EXPORT` | `hemodoc.export` | Deterministic JSON, JSONL, and Markdown serializers |
 
@@ -20,17 +20,17 @@
   <img src="assets/pipeline-plate.png" alt="Editorial risograph print showing a web crawl lattice passing through a crimson dissection aperture into structured archival records" width="100%">
 </p>
 
-## Why `sn41lz/bpdf` is external
+## Pure-Blood PDF engine (`bloodletting`)
 
 Blood's built-in `pkg/pdf` is a PDF 1.4–1.7 lexer designed for split/merge and raw object access. Its text extractor is **ASCII single-byte only** and returns `Error.Unsupported` on Type0, Type3, embedded, or `/ToUnicode` fonts — the encodings used by most real-world published booklets.
 
-`hemodoc` therefore verifies the `%PDF-` magic header first, then delegates extraction behind the `PdfExtractor` service:
+`hemodoc` `0.3.0` therefore embeds our pure-Blood [`bloodletting@v0.1.0`](https://github.com/PauloFranco/bloodletting) engine (`caps: []`) with **zero external PDF binaries**:
 
-- `BpdfCli(bin_path)` shells out to MIT [`sn41lz/bpdf`](https://github.com/sn41lz/bpdf) (`bpdf text <path>`).
+- `hemodoc.pdf.inspect_pdf_bytes` delegates to `bloodletting.inspect` for exact xref/ObjStm page counts, `/Encrypt`, and `/ToUnicode` detection.
+- `hemodoc.pdf.extract_pdf_bytes(bytes: [u8]) -> str` runs purely in memory with zero host capabilities.
+- `PdfExtractor.Native` reads a PDF file (`needs { std.sys.Fs }`, no `std.sys.Process`) and extracts text with `bloodletting` — the default CLI backend when `--from-text` is omitted.
 - `PlainText` reads pre-extracted `.txt` files.
 - `Stub(text)` and `MapStub(files)` keep tests deterministic and in-memory.
-
-See [Quickstart](quickstart.md#4-install-optional-pdf-backend-sn41lzbpdf) for build instructions.
 
 ## Batch manifest contract
 
@@ -39,7 +39,7 @@ Batch runs load a JSON object matching [`schemas/manifest.schema.json`](../schem
 ```json
 {
   "$schema": "../schemas/manifest.schema.json",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "jobs": [
     {
       "id": "sample-mc",

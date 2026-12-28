@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>hemodoc — pure Blood document crawling, extraction, and parsing</title>
-  <meta name="description" content="A pure-Blood 0.0.25 library and CLI for crawling public sites, extracting PDFs, and parsing structured assessments. Zero third-party Blood deps. SSRF-hardened per hop.">
+  <meta name="description" content="A pure-Blood 0.0.25 library and CLI for crawling public sites, extracting PDFs with bloodletting, and parsing structured assessments. Zero external PDF binaries. SSRF-hardened per hop.">
   <meta name="theme-color" content="#090909">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="alternate" href="./llms.txt" type="text/plain" title="LLM documentation index">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="hemodoc">
   <meta property="og:title" content="hemodoc — pure Blood document crawling, extraction, and parsing">
-  <meta property="og:description" content="Zero third-party Blood deps. Typed service effects. SSRF-hardened per hop. Built in Blood 0.0.25.">
+  <meta property="og:description" content="Pure-Blood bloodletting PDF engine. Zero external PDF binaries. Typed service effects. SSRF-hardened per hop. Built in Blood 0.0.25.">
   <meta property="og:url" content="https://paulofranco.github.io/hemodoc/">
   <meta property="og:image" content="https://paulofranco.github.io/hemodoc/assets/banner.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -39,7 +39,7 @@
       <a class="bs-brand" href="#top" aria-label="hemodoc home">
         <img src="./favicon.svg" alt="" class="bs-brand-icon" width="24" height="24">
         <span class="bs-brand-name">hemodoc</span>
-        <span class="bs-brand-ver">0.2.0</span>
+        <span class="bs-brand-ver">0.3.0</span>
       </a>
       <nav class="bs-nav" aria-label="Primary">
         <a href="#effects">Effects</a>
@@ -69,7 +69,7 @@
       <div class="bs-hero-sub">
         <p class="bs-hero-lead">
           Crawl public sites, extract PDFs, and parse structured assessments with<br>
-          <span class="bs-mark">PER-HOP SSRF</span> and <span class="bs-mark">TYPED EFFECTS</span> &mdash; zero third-party Blood dependencies.
+          <span class="bs-mark">PER-HOP SSRF</span> and <span class="bs-mark">TYPED EFFECTS</span> &mdash; pure Blood with our <code>bloodletting</code> PDF engine.
         </p>
 
         <div>
@@ -80,7 +80,7 @@
             <button role="tab" type="button" class="bs-tab" data-install="smoke" aria-selected="false">Fixture Smoke</button>
           </div>
           <div class="bs-command-box">
-            <pre id="install-cmd" class="bs-command-pre">blood pkg add github:PauloFranco/hemodoc@v0.2.0 --caps Fs,Process</pre>
+            <pre id="install-cmd" class="bs-command-pre">blood pkg add github:PauloFranco/hemodoc@v0.3.0 --caps Fs,Process</pre>
             <button type="button" class="bs-copy-btn" data-copy-target="install-cmd">Copy</button>
           </div>
         </div>
@@ -96,7 +96,7 @@
       <aside class="bs-rail">
         <span class="bs-rail-idx">01 // EFFECTS</span>
         <h2>Typed service seams</h2>
-        <p>Core functions declare what they <code>need</code> and never pick a backend themselves. Swap live <code>curl</code> and <code>bpdf</code> for in-memory mocks with a single <code>provide { ... }</code> block.</p>
+        <p>Core functions declare what they <code>need</code> and never pick a backend themselves. Swap live <code>curl</code> and pure-Blood <code>bloodletting</code> for in-memory mocks with a single <code>provide { ... }</code> block.</p>
         <p>Blood's pre-alpha TLS stack is unaudited — live downloads run through system <code>curl</code> without <code>-L</code>.</p>
         <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/library.md#service-effects" class="bs-rail-link">Service contract →</a>
       </aside>
@@ -173,7 +173,7 @@
           <img src="./assets/architecture.svg" alt="hemodoc pipeline and service effect schematic" class="bs-plate-img">
           <figcaption class="bs-plate-caption">
             <span>Plate 01 // Pipeline &amp; Service Effects</span>
-            <span>hemodoc 0.2.0</span>
+            <span>hemodoc 0.3.0</span>
           </figcaption>
         </figure>
 
@@ -275,7 +275,7 @@
       <aside class="bs-rail">
         <span class="bs-rail-idx">05 // MODULES</span>
         <h2>14 core modules</h2>
-        <p>Filter the library surface by name, role, or subsystem. Every module ships with zero external Blood dependencies.</p>
+        <p>Filter the library surface by name, role, or subsystem. Pure Blood <code>0.0.25</code> with our companion <code>bloodletting@v0.1.0</code> PDF engine — zero external PDF binaries.</p>
         <p id="manifest" style="scroll-margin-top:90px;">Batch jobs validate against <code>schemas/manifest.schema.json</code>.</p>
         <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/library.md" class="bs-rail-link">Full API index →</a>
       </aside>
@@ -295,7 +295,7 @@
           </div>
           <pre id="manifest-sample">{
   <span class="tk-k">"$schema"</span>: <span class="tk-s">"../schemas/manifest.schema.json"</span>,
-  <span class="tk-k">"version"</span>: <span class="tk-s">"0.2.0"</span>,
+  <span class="tk-k">"version"</span>: <span class="tk-s">"0.3.0"</span>,
   <span class="tk-k">"jobs"</span>: [
     {
       <span class="tk-k">"id"</span>: <span class="tk-s">"sample-mc"</span>,
@@ -324,8 +324,8 @@
       <div class="bs-body">
         <dl class="bs-props-grid">
           <div>
-            <dt>Zero third-party deps</dt>
-            <dd>Pure Blood <code>0.0.25</code> core with zero external package graph. Optional MIT <code>sn41lz/bpdf</code> runs only when extracting live Type0/Type3/<code>/ToUnicode</code> PDFs.</dd>
+            <dt>Pure-Blood PDF engine</dt>
+            <dd>Pure Blood <code>0.0.25</code> with our companion <a href="https://github.com/PauloFranco/bloodletting"><code>bloodletting@v0.1.0</code></a> PDF engine (<code>caps: []</code>) — zero external PDF binaries and no <code>Process</code> capability for extraction.</dd>
           </div>
           <div>
             <dt>VM + native parity</dt>
@@ -345,7 +345,7 @@
   </main>
 
   <footer class="bs-footer">
-    <span>hemodoc 0.2.0 · MIT licensed · Built in Blood 0.0.25</span>
+    <span>hemodoc 0.3.0 · MIT licensed · Built in Blood 0.0.25</span>
     <div class="bs-footer-links">
       <a href="https://hemodoc.cloud.run">hemodoc.cloud.run</a>
       <a href="https://github.com/PauloFranco/hemodoc/blob/main/README.md">README</a>
