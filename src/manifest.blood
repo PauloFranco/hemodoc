@@ -1,0 +1,167 @@
+/// Generic batch job manifest (JSON object with a `jobs` array).
+namespace hemodoc.manifest
+
+@derive(Show)
+pub struct ManifestError {
+    pub message: str
+}
+
+@derive(Show)
+pub struct SupplementalSource {
+    pub role: str
+    pub url: str
+    pub local_path: str
+}
+
+@derive(Show)
+pub struct Job {
+    pub id: str
+    pub title: str
+    pub profile: str
+    pub input_url: str
+    pub local_input: str
+    pub answer_key_url: str
+    pub local_answer_key: str
+    pub supplemental: Vec<SupplementalSource>
+    pub booklet: str
+    pub split_offset: u64
+    pub manual_download: bool
+    pub metadata: Map<str, str>
+}
+
+@derive(Show)
+pub struct Manifest {
+    pub version: str
+    pub jobs: Vec<Job>
+}
+
+priv fn is_known_profile(profile: str) -> bool {
+    profile == "document" || profile == "true_false" || profile == "multiple_choice"
+}
+
+priv fn parse_metadata_object(v: std.json.Value) -> Map<str, str> {
+    let meta = Map.new<str, str>()
+    match v {
+        std.json.Value.Object { keys, values } => {
+            let n = keys.len()
+            let m = values.len()
+            let lim = if n < m { n } else { m }
+            for i in 0..lim {
+                if values[i].as_str() is .Some(s) {
+                    meta.insert(keys[i].clone(), s)
+                }
+            }
+        }
+        _ => {}
+    }
+    meta
+}
+
+priv fn parse_supplemental(job_val: std.json.Value) -> Vec<SupplementalSource> fails { ManifestError } {
+    let out: Vec<SupplementalSource> = []
+    let child = try { job_val.get("supplemental")? } catch {
+        NotFound { .. } => { return out }
+    }
+    if !child.is_array() {
+        fail ManifestError { message: "job 'supplemental' must be a JSON array" }
+    }
+    for i in 0..child.len() {
+        let item = try { child.at(i)? } catch {
+            NotFound { .. } => continue
+        }
+        if !item.is_object() {
+            fail ManifestError { message: "supplemental entry must be a JSON object" }
+        }
+        out.push(SupplementalSource {
+            role: hemodoc.json.val_str(item, "role")
+            url: hemodoc.json.val_str(item, "url")
+            local_path: hemodoc.json.val_str(item, "localPath")
+        })
+    }
+    out
+}
+
+priv fn parse_job(v: std.json.Value) -> Job fails { ManifestError } {
+    if !v.is_object() {
+        fail ManifestError { message: "each job must be a JSON object" }
+    }
+    let id = hemodoc.json.val_str(v, "id").trim()
+    if id.is_empty() {
+        fail ManifestError { message: "job missing required non-empty field 'id'" }
+    }
+    let profile = hemodoc.json.val_str(v, "profile").trim()
+    if profile.is_empty() {
+        fail ManifestError { message: "job '$id' missing required non-empty field 'profile'" }
+    }
+    if !is_known_profile(profile) {
+        fail ManifestError { message: "job '$id' has unsupported profile '$profile'" }
+    }
+    let metadata = Map.new<str, str>()
+    let meta_child = try { v.get("metadata")? } catch {
+        NotFound { .. } => { std.json.Value.Null }
+    }
+    if meta_child.is_object() {
+        metadata = parse_metadata_object(meta_child)
+    }
+    Job {
+        id: id.clone()
+        title: hemodoc.json.val_str(v, "title")
+        profile: profile.clone()
+        input_url: hemodoc.json.val_str(v, "inputUrl")
+        local_input: hemodoc.json.val_str(v, "localInput")
+        answer_key_url: hemodoc.json.val_str(v, "answerKeyUrl")
+        local_answer_key: hemodoc.json.val_str(v, "localAnswerKey")
+        supplemental: parse_supplemental(v)?
+        booklet: hemodoc.json.val_str(v, "booklet")
+        split_offset: hemodoc.json.val_u64(v, "splitOffset")
+        manual_download: hemodoc.json.val_bool(v, "manualDownload")
+        metadata
+    }
+}
+
+/// Parses a generic job manifest JSON document.
+pub fn parse_manifest(json_text: str) -> Manifest fails { ManifestError } {
+    let root = try { std.json.Value.parse(json_text)? } catch {
+        std.json.Bad { at, expected, .. } => {
+            fail ManifestError { message: "invalid manifest JSON at byte $at (expected $expected)" }
+        }
+    }
+    if !root.is_object() {
+        fail ManifestError { message: "manifest root must be a JSON object" }
+    }
+    let jobs_val = try { root.get("jobs")? } catch {
+        NotFound { .. } => {
+            fail ManifestError { message: "manifest missing required array 'jobs'" }
+        }
+    }
+    if !jobs_val.is_array() {
+        fail ManifestError { message: "manifest 'jobs' must be a JSON array" }
+    }
+    let jobs: Vec<Job> = []
+    for i in 0..jobs_val.len() {
+        let item = try { jobs_val.at(i)? } catch {
+            NotFound { .. } => continue
+        }
+        jobs.push(parse_job(item)?)
+    }
+    Manifest {
+        version: hemodoc.json.val_str(root, "version")
+        jobs
+    }
+}
+
+/// Filters jobs by id and profile. Empty strings match everything; `"all"` matches any profile.
+pub fn filter_jobs(m: Manifest, id_filter: str, profile_filter: str) -> Vec<Job> {
+    let out: Vec<Job> = []
+    let id_trimmed = id_filter.trim()
+    let profile_lc = std.text.lower(profile_filter.trim())
+    for i in 0..m.jobs.len() {
+        let job = m.jobs[i]
+        let id_ok = id_trimmed.is_empty() || job.id == id_trimmed
+        let profile_ok = profile_lc.is_empty() || profile_lc == "all" || std.text.lower(job.profile) == profile_lc
+        if id_ok && profile_ok {
+            out.push(job.clone())
+        }
+    }
+    out
+}

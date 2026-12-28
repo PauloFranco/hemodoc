@@ -1,0 +1,484 @@
+/// Offline VM-safe tests for hemodoc exporters, manifests, and pipeline helpers.
+namespace hemodoc.pipeline_tests
+
+priv fn sample_page(number: u64, text: str) -> hemodoc.doc.Page {
+    hemodoc.doc.Page {
+        number
+        raw_text: text.clone()
+        clean_text: text.clone()
+        line_count: 1
+        replacement_chars: 0
+    }
+}
+
+priv fn sample_doc() -> hemodoc.doc.Document {
+    hemodoc.doc.Document {
+        source: "mem:ação.pdf"
+        title: "Língua Portuguesa"
+        pages: [
+            sample_page(1, "Keep acentuação and coração.")
+        ]
+        sections: [
+            hemodoc.doc.Section {
+                heading: "Acentuação"
+                start_page: 1
+                body: "Trecho sobre ação e coração."
+            }
+        ]
+        full_text: "Keep acentuação and coração.\nTrecho sobre ação e coração."
+        diagnostics: [
+            hemodoc.doc.Diagnostic {
+                level: hemodoc.doc.DiagnosticLevel.Warning
+                code: "replacement_chars"
+                message: "contains replacement characters"
+                page: 1
+            }
+        ]
+    }
+}
+
+priv fn sample_info() -> hemodoc.pdf.PdfInfo {
+    hemodoc.pdf.PdfInfo {
+        byte_size: 128
+        pdf_version: "1.7"
+        is_encrypted: false
+        estimated_pages: 2
+        has_tounicode: true
+    }
+}
+
+priv fn sample_crawl() -> hemodoc.crawl.CrawlResult {
+    hemodoc.crawl.CrawlResult {
+        seed_url: "https://example.com/"
+        visited_pages: ["https://example.com/"]
+        discovered_links: [
+            hemodoc.crawl.DiscoveredLink {
+                url: "https://example.com/ação.pdf"
+                text: "caderno de ação"
+                is_pdf: true
+                depth: 1
+                parent_url: "https://example.com/"
+            }
+        ]
+        pdf_urls: ["https://example.com/ação.pdf"]
+        errors: []
+    }
+}
+
+priv fn tf_opts() -> Vec<hemodoc.structured.types.ChoiceOption> {
+    [
+        hemodoc.structured.types.ChoiceOption { key: "T", text: "True" }
+        hemodoc.structured.types.ChoiceOption { key: "F", text: "False" }
+    ]
+}
+
+priv fn mc_opts() -> Vec<hemodoc.structured.types.ChoiceOption> {
+    [
+        hemodoc.structured.types.ChoiceOption { key: "A", text: "alpha" }
+        hemodoc.structured.types.ChoiceOption { key: "B", text: "beta" }
+        hemodoc.structured.types.ChoiceOption { key: "C", text: "gamma" }
+        hemodoc.structured.types.ChoiceOption { key: "D", text: "delta" }
+        hemodoc.structured.types.ChoiceOption { key: "E", text: "epsilon" }
+    ]
+}
+
+priv fn sample_item(
+    id: str,
+    number: u64,
+    prompt: str,
+    format: hemodoc.structured.types.ItemFormat,
+    options: Vec<hemodoc.structured.types.ChoiceOption>,
+    answer: str,
+    is_void: bool
+) -> hemodoc.structured.types.StructuredItem {
+    hemodoc.structured.types.StructuredItem {
+        id: id.clone()
+        number
+        section: "Seção A"
+        stimulus: "O rio transborda na primavera."
+        prompt: prompt.clone()
+        format
+        options: options.clone()
+        answer: answer.clone()
+        is_void
+        category: "Language"
+        subcategory: "Grammar"
+        tags: ["lang", "ação"]
+    }
+}
+
+priv fn sample_assessment() -> hemodoc.structured.types.Assessment {
+    let meta = Map.new<str, str>()
+    meta.insert("zeta", "last")
+    meta.insert("alpha", "first")
+    hemodoc.structured.types.Assessment {
+        id: "sample-quiz"
+        title: "Prova de acentuação"
+        metadata: meta
+        items: [
+            sample_item(
+                "sample-quiz-001",
+                1,
+                "A acentuação de coração está correta.",
+                hemodoc.structured.types.ItemFormat.TrueFalse,
+                tf_opts(),
+                "T",
+                false
+            )
+            sample_item(
+                "sample-quiz-002",
+                2,
+                "Este item foi anulado.",
+                hemodoc.structured.types.ItemFormat.TrueFalse,
+                tf_opts(),
+                "VOID",
+                true
+            )
+        ]
+        warnings: ["check acentuação"]
+        errors: []
+    }
+}
+
+priv fn empty_job(id: str, profile: str, local_input: str) -> hemodoc.manifest.Job {
+    hemodoc.manifest.Job {
+        id: id.clone()
+        title: id.clone()
+        profile: profile.clone()
+        input_url: ""
+        local_input: local_input.clone()
+        answer_key_url: ""
+        local_answer_key: ""
+        supplemental: []
+        booklet: ""
+        split_offset: 0
+        manual_download: false
+        metadata: Map.new()
+    }
+}
+
+priv fn keyword_rules() -> Vec<hemodoc.structured.types.KeywordRule> {
+    [
+        hemodoc.structured.types.KeywordRule {
+            category: "Math"
+            subcategory: "Algebra"
+            keywords: ["polinomio", "raiz"]
+            tags: ["math"]
+            weight: 1
+        }
+        hemodoc.structured.types.KeywordRule {
+            category: "Language"
+            subcategory: "Grammar"
+            keywords: ["crase", "acentuacao", "lingua"]
+            tags: ["lang"]
+            weight: 2
+        }
+    ]
+}
+
+priv layer ExtractStub: hemodoc.pdf.PdfExtractor {
+    fn extract_text(path: str) -> str fails { hemodoc.pdf.PdfError } {
+        if path == "virtual.pdf" {
+            return "# Título\nCorpo com ação e coração."
+        }
+        fail hemodoc.pdf.PdfError { message: "no stub text for path '$path'" }
+    }
+}
+
+priv layer JobExtract: hemodoc.pdf.PdfExtractor {
+    fn extract_text(path: str) -> str fails { hemodoc.pdf.PdfError } {
+        if path == "/inbox/doc.pdf" || path == "/inbox/doc.txt" {
+            return "# Título\nCorpo com ação.\n"
+        }
+        if path == "/inbox/tf.pdf" {
+            return "SECTION A\nText I\nThe river floods every spring.\nJudge the items below.\n1 The river can flood in spring.\n2 Winter is the only wet season.\n"
+        }
+        if path == "/inbox/tf-key.pdf" {
+            return "Item 1 2\nKey T F\n"
+        }
+        if path == "/inbox/mc-p1.pdf" {
+            return "1. Morning item:\n(A) a\n(B) b\n(C) c\n(D) d\n(E) e\n"
+        }
+        if path == "/inbox/mc-p2.pdf" {
+            return "1. Afternoon item:\n(A) f\n(B) g\n(C) h\n(D) i\n(E) j\n"
+        }
+        if path == "/inbox/mc-key.pdf" {
+            return "1-A 11-E\n"
+        }
+        fail hemodoc.pdf.PdfError { message: "no stub text for path '$path'" }
+    }
+}
+
+priv layer JobKeywords: hemodoc.structured.classifier.ItemClassifier {
+    fn classify(item: hemodoc.structured.types.StructuredItem) -> hemodoc.structured.types.Classification {
+        hemodoc.structured.classifier.classify_with_keyword_rules(item, keyword_rules(), "General")
+    }
+}
+
+priv fn assert_key(v: std.json.Value, key: str) {
+    let child = try { v.get(key)? } catch {
+        NotFound { .. } => {
+            assert false
+            return
+        }
+    }
+    let _ = child
+}
+
+test "export: pdf info, document, crawl, and assessment JSON parse with Portuguese UTF-8" {
+    let info_json = hemodoc.export.encode_pdf_info_json(sample_info(), "mem:ação.pdf")
+    let info = std.json.Value.parse(info_json)?
+    assert info.is_object()
+    assert hemodoc.json.val_str(info, "source") == "mem:ação.pdf"
+    assert hemodoc.json.val_str(info, "source").contains("ação")
+    assert hemodoc.json.val_u64(info, "byteSize") == 128
+    assert hemodoc.json.val_str(info, "pdfVersion") == "1.7"
+    assert !hemodoc.json.val_bool(info, "isEncrypted")
+    assert hemodoc.json.val_u64(info, "estimatedPages") == 2
+    assert hemodoc.json.val_bool(info, "hasToUnicode")
+
+    let doc_json = hemodoc.export.encode_document_json(sample_doc())
+    let doc = std.json.Value.parse(doc_json)?
+    assert doc.is_object()
+    assert_key(doc, "source")
+    assert_key(doc, "title")
+    assert_key(doc, "fullText")
+    assert_key(doc, "pages")
+    assert_key(doc, "sections")
+    assert_key(doc, "diagnostics")
+    assert hemodoc.json.val_str(doc, "title") == "Língua Portuguesa"
+    assert hemodoc.json.val_str(doc, "fullText").contains("acentuação")
+    assert hemodoc.json.val_str(doc, "fullText").contains("coração")
+    let pages = doc.get("pages")?
+    assert pages.is_array() && pages.len() == 1
+    let p0 = pages.at(0)?
+    assert hemodoc.json.val_u64(p0, "number") == 1
+    assert hemodoc.json.val_str(p0, "text").contains("coração")
+    let sections = doc.get("sections")?
+    let s0 = sections.at(0)?
+    assert hemodoc.json.val_str(s0, "heading") == "Acentuação"
+    let diags = doc.get("diagnostics")?
+    let d0 = diags.at(0)?
+    assert hemodoc.json.val_str(d0, "level") == "warning"
+
+    let crawl_json = hemodoc.export.encode_crawl_result_json(sample_crawl())
+    let crawl = std.json.Value.parse(crawl_json)?
+    assert crawl.is_object()
+    assert_key(crawl, "seedUrl")
+    assert_key(crawl, "visitedPages")
+    assert_key(crawl, "pdfUrls")
+    assert_key(crawl, "discoveredLinks")
+    assert_key(crawl, "errors")
+    let links = crawl.get("discoveredLinks")?
+    let l0 = links.at(0)?
+    assert hemodoc.json.val_str(l0, "url").contains("ação")
+    assert hemodoc.json.val_str(l0, "text").contains("ação")
+    assert hemodoc.json.val_bool(l0, "isPdf")
+
+    let a_json = hemodoc.export.encode_assessment_json(sample_assessment())
+    let a = std.json.Value.parse(a_json)?
+    assert a.is_object()
+    assert_key(a, "id")
+    assert_key(a, "title")
+    assert_key(a, "metadata")
+    assert_key(a, "items")
+    assert_key(a, "warnings")
+    assert_key(a, "errors")
+    assert hemodoc.json.val_str(a, "title").contains("acentuação")
+    let items = a.get("items")?
+    let i0 = items.at(0)?
+    assert hemodoc.json.val_str(i0, "prompt").contains("coração")
+    assert hemodoc.json.val_str(i0, "format") == "true_false"
+    let tags = hemodoc.json.val_str_vec(i0, "tags")
+    assert tags.len() == 2
+    assert tags[1] == "ação"
+    let meta = a.get("metadata")?
+    assert hemodoc.json.val_str(meta, "alpha") == "first"
+    assert hemodoc.json.val_str(meta, "zeta") == "last"
+    let encoded_meta = a_json.find("\"metadata\":")?
+    let alpha_at = a_json.find("\"alpha\"")?
+    let zeta_at = a_json.find("\"zeta\"")?
+    assert encoded_meta < alpha_at
+    assert alpha_at < zeta_at
+}
+
+test "export: assessment JSONL lines parse and markdown contains headings, options, void" {
+    let jsonl = hemodoc.export.encode_assessment_jsonl(sample_assessment())
+    assert jsonl.ends_with("\n")
+    let lines = jsonl.split("\n")
+    let parsed_n: u64 = 0
+    for i in 0..lines.len() {
+        let line = lines[i].trim()
+        if line.is_empty() {
+            continue
+        }
+        let v = std.json.Value.parse(line)?
+        assert v.is_object()
+        assert hemodoc.json.val_str(v, "assessmentId") == "sample-quiz"
+        assert_key(v, "id")
+        assert_key(v, "number")
+        assert_key(v, "section")
+        assert_key(v, "stimulus")
+        assert_key(v, "prompt")
+        assert_key(v, "format")
+        assert_key(v, "options")
+        assert_key(v, "answer")
+        assert_key(v, "isVoid")
+        assert_key(v, "category")
+        assert_key(v, "subcategory")
+        assert_key(v, "tags")
+        assert hemodoc.json.val_str(v, "prompt").contains("ação") || hemodoc.json.val_str(v, "prompt").contains("anulado")
+        parsed_n += 1
+    }
+    assert parsed_n == 2
+    let empty = hemodoc.structured.types.Assessment {
+        id: "empty"
+        title: "Empty"
+        metadata: Map.new()
+        items: []
+        warnings: []
+        errors: []
+    }
+    assert hemodoc.export.encode_assessment_jsonl(empty) == ""
+
+    let md = hemodoc.export.encode_assessment_markdown(sample_assessment())
+    assert md.contains("# Prova de acentuação")
+    assert md.contains("## Item 1")
+    assert md.contains("A acentuação de coração está correta.")
+    assert md.contains("> O rio transborda na primavera.")
+    assert md.contains("- T: True")
+    assert md.contains("- F: False")
+    assert md.contains("Answer: T")
+    assert md.contains("Void: VOID")
+    assert md.contains("Category: Language / Grammar")
+    assert md.contains("Tags: lang, ação")
+
+    let doc_md = hemodoc.export.encode_document_markdown(sample_doc())
+    assert doc_md.contains("# Língua Portuguesa")
+    assert doc_md.contains("## Acentuação")
+    assert doc_md.contains("Trecho sobre ação e coração.")
+    assert doc_md.contains("<!-- diagnostics -->")
+    assert doc_md.contains("warning replacement_chars")
+}
+
+test "manifest: valid multi-job parse, invalid profile, missing id, and filter_jobs" {
+    let json = "{\"version\":\"1.0\",\"jobs\":[{\"id\":\"doc-1\",\"title\":\"Manual\",\"profile\":\"document\",\"inputUrl\":\"https://example.com/a.pdf\",\"localInput\":\"inbox/a.pdf\",\"answerKeyUrl\":\"\",\"localAnswerKey\":\"\",\"supplemental\":[],\"booklet\":\"\",\"splitOffset\":0,\"manualDownload\":false,\"metadata\":{\"lang\":\"pt\"}},{\"id\":\"tf-1\",\"title\":\"TF\",\"profile\":\"true_false\",\"inputUrl\":\"https://example.com/b.pdf\",\"localInput\":\"b.pdf\",\"answerKeyUrl\":\"https://example.com/b-key.pdf\",\"localAnswerKey\":\"b-key.pdf\",\"supplemental\":[{\"role\":\"part2\",\"url\":\"https://example.com/b2.pdf\",\"localPath\":\"b2.pdf\"}],\"booklet\":\"Type 1\",\"splitOffset\":10,\"manualDownload\":true,\"metadata\":{}},{\"id\":\"mc-1\",\"title\":\"MC\",\"profile\":\"multiple_choice\",\"inputUrl\":\"https://example.com/c.pdf\",\"localInput\":\"c.pdf\",\"manualDownload\":false}]}"
+    let m = hemodoc.manifest.parse_manifest(json)?
+    assert m.version == "1.0"
+    assert m.jobs.len() == 3
+    assert m.jobs[0].id == "doc-1"
+    assert m.jobs[0].profile == "document"
+    assert m.jobs[0].local_input == "inbox/a.pdf"
+    assert (m.jobs[0].metadata.lookup("lang") ?? "") == "pt"
+    assert m.jobs[1].profile == "true_false"
+    assert m.jobs[1].manual_download
+    assert m.jobs[1].split_offset == 10
+    assert m.jobs[1].supplemental.len() == 1
+    assert m.jobs[1].supplemental[0].role == "part2"
+    assert m.jobs[2].profile == "multiple_choice"
+
+    let bad_profile = try {
+        let _ = hemodoc.manifest.parse_manifest("{\"jobs\":[{\"id\":\"x\",\"profile\":\"unknown\"}]}")?
+        false
+    } catch {
+        hemodoc.manifest.ManifestError { message } => message.contains("unsupported profile")
+    }
+    assert bad_profile
+
+    let missing_id = try {
+        let _ = hemodoc.manifest.parse_manifest("{\"jobs\":[{\"profile\":\"document\"}]}")?
+        false
+    } catch {
+        hemodoc.manifest.ManifestError { message } => message.contains("'id'")
+    }
+    assert missing_id
+
+    let by_id = hemodoc.manifest.filter_jobs(m, "tf-1", "")
+    assert by_id.len() == 1 && by_id[0].id == "tf-1"
+    let all_prof = hemodoc.manifest.filter_jobs(m, "", "all")
+    assert all_prof.len() == 3
+    let empty_prof = hemodoc.manifest.filter_jobs(m, "", "")
+    assert empty_prof.len() == 3
+    let docs = hemodoc.manifest.filter_jobs(m, "", "document")
+    assert docs.len() == 1 && docs[0].id == "doc-1"
+    let mc = hemodoc.manifest.filter_jobs(m, "", "MULTIPLE_CHOICE")
+    assert mc.len() == 1 && mc[0].id == "mc-1"
+}
+
+test "pipeline: resolve_inbox_path joins basename under the inbox directory" {
+    assert hemodoc.pipeline.resolve_inbox_path("/inbox", "nested/dir/ação.pdf") == "/inbox/ação.pdf"
+    assert hemodoc.pipeline.resolve_inbox_path("/inbox", "plain.txt") == "/inbox/plain.txt"
+    assert hemodoc.pipeline.resolve_inbox_path("", "a/b.pdf") == "b.pdf"
+}
+
+test "pipeline: extract_file_to_markdown and extract_file_to_json via MapStub" {
+    provide { ExtractStub } {
+        let md = hemodoc.pipeline.extract_file_to_markdown("virtual.pdf", hemodoc.doc.default_noise_rules())?
+        assert md.contains("# Título") || md.contains("Título")
+        assert md.contains("ação") || md.contains("coração") || md.contains("Corpo")
+        let js = hemodoc.pipeline.extract_file_to_json("virtual.pdf", hemodoc.doc.default_noise_rules())?
+        let parsed = std.json.Value.parse(js)?
+        assert parsed.is_object()
+        assert hemodoc.json.val_str(parsed, "fullText").contains("ação") || hemodoc.json.val_str(parsed, "title").contains("Título")
+    }
+}
+
+test "pipeline: run_job document, true_false, and multiple_choice split" {
+    let rules2 = hemodoc.doc.default_noise_rules()
+    provide { JobExtract, JobKeywords } {
+        let doc_job = empty_job("doc-run", "document", "doc.pdf")
+        let doc_out = hemodoc.pipeline.run_job(doc_job, "/inbox", hemodoc.pipeline.InputMode.Pdf, rules2, hemodoc.structured.types.default_tf_config("doc-run"))?
+        assert doc_out.job_id == "doc-run"
+        assert doc_out.document is .Some(_)
+        assert doc_out.assessment is .None
+        if doc_out.document is .Some(d) {
+            assert d.full_text.contains("ação") || d.title.contains("Título")
+        }
+
+        let txt_job = empty_job("doc-txt", "document", "doc.pdf")
+        let txt_out = hemodoc.pipeline.run_job(txt_job, "/inbox", hemodoc.pipeline.InputMode.Text, rules2, hemodoc.structured.types.default_tf_config("doc-txt"))?
+        assert txt_out.document is .Some(_)
+
+        let tf_job = empty_job("tf-run", "true_false", "tf.pdf")
+        tf_job.local_answer_key = "tf-key.pdf"
+        let tf_cfg = hemodoc.structured.types.default_tf_config("tf-run")
+        let tf_out = hemodoc.pipeline.run_job(tf_job, "/inbox", hemodoc.pipeline.InputMode.Pdf, rules2, tf_cfg)?
+        assert tf_out.assessment is .Some(_)
+        if tf_out.assessment is .Some(a) {
+            assert a.items.len() >= 2
+            assert a.items[0].answer == "T"
+            assert a.items[1].answer == "F"
+        }
+
+        let mc_job = empty_job("mc-run", "multiple_choice", "mc-p1.pdf")
+        mc_job.local_answer_key = "mc-key.pdf"
+        mc_job.split_offset = 10
+        mc_job.supplemental = [
+            hemodoc.manifest.SupplementalSource {
+                role: "part2"
+                url: ""
+                local_path: "mc-p2.pdf"
+            }
+        ]
+        let mc_cfg = hemodoc.structured.types.default_mc_config("mc-run")
+        let mc_out = hemodoc.pipeline.run_job(mc_job, "/inbox", hemodoc.pipeline.InputMode.Pdf, rules2, mc_cfg)?
+        assert mc_out.assessment is .Some(_)
+        if mc_out.assessment is .Some(a) {
+            assert a.items.len() == 2
+            assert a.items[0].number == 1
+            assert a.items[0].answer == "A"
+            assert a.items[1].number == 11
+            assert a.items[1].answer == "E"
+        }
+
+        let missing = empty_job("miss", "document", "nope.pdf")
+        missing.manual_download = true
+        let miss = try {
+            let _ = hemodoc.pipeline.run_job(missing, "/inbox", hemodoc.pipeline.InputMode.Pdf, rules2, hemodoc.structured.types.default_tf_config("miss"))?
+            false
+        } catch {
+            hemodoc.pipeline.PipelineError { message } => message.contains("manual_download_required")
+        }
+        assert miss
+    }
+}
