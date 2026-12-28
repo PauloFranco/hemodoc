@@ -53,7 +53,52 @@ jobs:
           blood build hemodoc_cli.main --release -o /tmp/hemodoc-ci
 
           /tmp/hemodoc-ci --version | tee /tmp/hemodoc-ci-version.txt
-          grep -Fq 'hemodoc 0.2.0' /tmp/hemodoc-ci-version.txt
+          grep -Fq 'hemodoc 0.3.0' /tmp/hemodoc-ci-version.txt
+
+          python3 - <<'PY'
+          def build_smoke_pdf(text: str) -> bytes:
+              content = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("latin-1")
+              objs = [
+                  b"<< /Type /Catalog /Pages 2 0 R >>",
+                  b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                  b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                  b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+                  f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"\nendstream",
+              ]
+              buf = bytearray(b"%PDF-1.4\n")
+              offsets = [0]
+              for i, body in enumerate(objs, 1):
+                  offsets.append(len(buf))
+                  buf.extend(f"{i} 0 obj\n".encode("ascii"))
+                  buf.extend(body)
+                  buf.extend(b"\nendobj\n")
+              xref_pos = len(buf)
+              buf.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+              buf.extend(b"0000000000 65535 f \n")
+              for off in offsets[1:]:
+                  buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+              buf.extend(f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
+              return bytes(buf)
+
+          with open("/tmp/smoke.pdf", "wb") as f:
+              f.write(build_smoke_pdf("Hello from pure Blood PDF"))
+          PY
+
+          /tmp/hemodoc-ci inspect /tmp/smoke.pdf --format json | tee /tmp/hemodoc-ci-inspect.json
+          /tmp/hemodoc-ci extract /tmp/smoke.pdf --format md | tee /tmp/hemodoc-ci-smoke.md
+          grep -Fq 'Hello from pure Blood PDF' /tmp/hemodoc-ci-smoke.md
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          info = json.loads(Path("/tmp/hemodoc-ci-inspect.json").read_text(encoding="utf-8"))
+          if info.get("pdfVersion") != "1.4":
+              raise SystemExit(f"unexpected pdfVersion: {info}")
+          if info.get("estimatedPages") != 1:
+              raise SystemExit(f"unexpected estimatedPages: {info}")
+          if info.get("isEncrypted") is not False:
+              raise SystemExit(f"unexpected isEncrypted: {info}")
+          PY
+          rm -f /tmp/smoke.pdf /tmp/hemodoc-ci-inspect.json /tmp/hemodoc-ci-smoke.md
 
           /tmp/hemodoc-ci extract fixtures/sample-report.txt --from-text --format md | tee /tmp/hemodoc-ci-extract.md
           test "$(head -n 1 /tmp/hemodoc-ci-extract.md)" = "# Annual Research Summary"
@@ -137,6 +182,7 @@ jobs:
               ("pack.", "schema"),
               ("edi", "tal"),
               ("gaba", "rito"),
+              ("bp", "df"),
           ]
           needles = [a + b for a, b in parts]
           pat = re.compile("|".join(re.escape(n) for n in needles), re.I)

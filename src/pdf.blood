@@ -1,7 +1,7 @@
-/// PDF magic inspection and pluggable text extraction.
+/// PDF inspection and pure-Blood text extraction powered by `bloodletting`.
 ///
-/// `PdfExtractor.BpdfCli` invokes MIT `sn41lz/bpdf` (`bpdf text <path>`) after checking `%PDF-`.
-/// Layers keep VM tests offline; live extraction needs `{ std.sys.Fs, std.sys.Process }`.
+/// `PdfExtractor.Native` reads file bytes and delegates directly to `bloodletting.extract_text`,
+/// requiring only `{ std.sys.Fs }` with no external PDF subprocess.
 namespace hemodoc.pdf
 
 @derive(Show)
@@ -28,110 +28,32 @@ pub fn has_pdf_magic(bytes: [u8]) -> bool {
         && bytes[4] == '-'
 }
 
-priv fn is_pdf_ws(b: u8) -> bool {
-    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0C
+priv fn map_bloodletting_error(err: bloodletting.error.PdfError) -> PdfError {
+    PdfError { message: "${err.kind}: ${err.message}" }
 }
 
-priv fn is_pdf_name_end(b: u8) -> bool {
-    is_pdf_ws(b)
-        || b == '/'
-        || b == '['
-        || b == ']'
-        || b == '<'
-        || b == '>'
-        || b == '('
-        || b == ')'
-        || b == '{'
-        || b == '}'
-        || b == '%'
-}
-
-priv fn ascii_eq_at(bytes: [u8], at: u64, pat: str) -> bool {
-    if at + pat.len() > bytes.len() {
-        return false
-    }
-    for i in 0..pat.len() {
-        if bytes[at + i] != pat.byte(i) {
-            return false
-        }
-    }
-    true
-}
-
-priv fn complete_pdf_name(bytes: [u8], at: u64, name: str) -> bool {
-    if !ascii_eq_at(bytes, at, name) {
-        return false
-    }
-    let end = at + name.len()
-    if end == bytes.len() {
-        return true
-    }
-    is_pdf_name_end(bytes[end])
-}
-
-priv fn skip_pdf_ws(bytes: [u8], at: u64) -> u64 {
-    let i = at
-    while i < bytes.len() && is_pdf_ws(bytes[i]) {
-        i += 1
-    }
-    i
-}
-
-priv fn extract_pdf_version(bytes: [u8]) -> str {
-    let out: str = ""
-    let i: u64 = 5
-    while i < bytes.len() && out.len() < 8 {
-        let b = bytes[i]
-        if b <= ' ' || b >= 127 {
-            break
-        }
-        std.text.push_byte(mut out, b)
-        i += 1
-    }
-    out
-}
-
-priv fn count_page_objects(bytes: [u8]) -> u64 {
-    let n = bytes.len()
-    let count: u64 = 0
-    let i: u64 = 0
-    while i < n {
-        if complete_pdf_name(bytes, i, "/Type") {
-            let j = skip_pdf_ws(bytes, i + 5)
-            if complete_pdf_name(bytes, j, "/Page") {
-                count += 1
-                i = j + 5
-                continue
-            }
-        }
-        i += 1
-    }
-    count
-}
-
-priv fn has_pdf_name(bytes: [u8], name: str) -> bool {
-    let n = bytes.len()
-    let i: u64 = 0
-    while i < n {
-        if complete_pdf_name(bytes, i, name) {
-            return true
-        }
-        i += 1
-    }
-    false
-}
-
-/// Inspects PDF bytes: magic, version, `/Encrypt`, best-effort `/Type /Page` count, `/ToUnicode`.
+/// Inspects PDF bytes via `bloodletting.inspect`: magic, version, encryption, pages, `/ToUnicode`.
 pub fn inspect_pdf_bytes(bytes: [u8]) -> PdfInfo fails { PdfError } {
-    if !has_pdf_magic(bytes) {
-        fail PdfError { message: "missing %PDF- magic header" }
+    let meta = try { bloodletting.inspect(bytes)? } catch {
+        err => {
+            fail map_bloodletting_error(err)
+        }
     }
     PdfInfo {
-        byte_size: bytes.len()
-        pdf_version: extract_pdf_version(bytes)
-        is_encrypted: has_pdf_name(bytes, "/Encrypt")
-        estimated_pages: count_page_objects(bytes)
-        has_tounicode: has_pdf_name(bytes, "/ToUnicode")
+        byte_size: meta.byte_size
+        pdf_version: meta.pdf_version
+        is_encrypted: meta.is_encrypted
+        estimated_pages: meta.page_count
+        has_tounicode: meta.has_tounicode
+    }
+}
+
+/// Extracts plain text across all pages of in-memory PDF bytes (pages joined with `\f`).
+pub fn extract_pdf_bytes(bytes: [u8]) -> str fails { PdfError } {
+    try { bloodletting.extract_text(bytes)? } catch {
+        err => {
+            fail map_bloodletting_error(err)
+        }
     }
 }
 
@@ -152,23 +74,15 @@ pub service PdfExtractor {
     fn extract_text(path: str) -> str fails { PdfError }
 }
 
-/// Runs compiled MIT `sn41lz/bpdf` (`bpdf text <path>`) after checking `%PDF-` magic bytes.
-pub layer PdfExtractor.BpdfCli(bin_path: str): PdfExtractor needs { std.sys.Fs, std.sys.Process } {
+/// Reads PDF bytes from disk and extracts text using pure-Blood `bloodletting`.
+pub layer PdfExtractor.Native: PdfExtractor needs { std.sys.Fs } {
     fn extract_text(path: str) -> str fails { PdfError } {
-        validate_pdf_file(path)?
-        let cmd = std.sys.command(bin_path)
-        std.sys.arg(mut cmd, "text")
-        std.sys.arg(mut cmd, path)
-        let out = try { std.sys.Process.run(cmd)? } catch {
-            std.sys.IoError { kind, path: err_path } => {
-                fail PdfError { message: "failed to execute bpdf binary '$bin_path' on '$path': $kind ($err_path)" }
-            }
-            std.sys.Nonzero { output } => {
-                let err_txt = output.stderr.trim()
-                fail PdfError { message: "bpdf exited non-zero on '$path': $err_txt" }
+        let bytes = try { std.sys.Fs.read(path)? } catch {
+            e => {
+                fail PdfError { message: "failed to read PDF '$path': $e" }
             }
         }
-        out.stdout
+        extract_pdf_bytes(bytes.view_of())?
     }
 }
 
