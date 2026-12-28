@@ -1,0 +1,80 @@
+/// Pluggable PDF-to-text extractor service effect.
+/// Supports:
+/// - `PdfExtractor.BpdfCli(bin_path)`: validates `%PDF-` magic header and invokes compiled
+///   MIT `sn41lz/bpdf` (`bpdf text <pdf-path>`).
+/// - `PdfExtractor.PlainText`: reads `.txt` files directly (for `--from-text` and VM tests).
+/// - `PdfExtractor.Stub(text)`: pure in-memory stub for unit tests.
+namespace apostilando_crawler.pdf_extractor
+
+@derive(Show)
+pub struct PdfExtractError {
+    pub message: str
+}
+
+/// Checks whether `bytes` starts with the standard PDF magic header `%PDF-`.
+pub fn has_pdf_magic(bytes: [u8]) -> bool {
+    bytes.len() >= 5
+        && bytes[0] == '%'
+        && bytes[1] == 'P'
+        && bytes[2] == 'D'
+        && bytes[3] == 'F'
+        && bytes[4] == '-'
+}
+
+/// Validates that `path` exists and starts with `%PDF-`.
+pub fn validate_pdf_file(path: str) needs { std.sys.Fs } fails { PdfExtractError } {
+    let bytes = try { std.sys.Fs.read(path)? } catch {
+        e => {
+            fail PdfExtractError { message: "failed to read PDF '$path': $e" }
+        }
+    }
+    if !has_pdf_magic(bytes.view_of()) {
+        fail PdfExtractError { message: "file '$path' is not a valid PDF (missing %PDF- magic header)" }
+    }
+}
+
+/// Service interface for extracting plain text from an exam or gabarito document.
+pub service PdfExtractor {
+    fn extract_text(path: str) -> str fails { PdfExtractError }
+}
+
+/// Runs compiled MIT `sn41lz/bpdf` (`bpdf text <path>`) after checking `%PDF-` magic bytes.
+pub layer PdfExtractor.BpdfCli(bin_path: str): PdfExtractor needs { std.sys.Fs, std.sys.Process } {
+    fn extract_text(path: str) -> str fails { PdfExtractError } {
+        validate_pdf_file(path)?
+        let cmd = std.sys.command(bin_path)
+        std.sys.arg(mut cmd, "text")
+        std.sys.arg(mut cmd, path)
+        let out = try { std.sys.Process.run(cmd)? } catch {
+            std.sys.IoError { kind, path: err_path } => {
+                fail PdfExtractError { message: "failed to execute bpdf binary '$bin_path' on '$path': $kind ($err_path)" }
+            }
+            std.sys.Nonzero { output } => {
+                let err_txt = output.stderr.trim()
+                fail PdfExtractError { message: "bpdf exited non-zero on '$path': $err_txt" }
+            }
+        }
+        out.stdout
+    }
+}
+
+/// Reads extracted plain text directly from a `.txt` file (`--from-text` mode).
+pub layer PdfExtractor.PlainText: PdfExtractor needs { std.sys.Fs } {
+    fn extract_text(path: str) -> str fails { PdfExtractError } {
+        try { std.sys.Fs.read_text(path)? } catch {
+            std.sys.IoError { kind, path: err_path } => {
+                fail PdfExtractError { message: "failed to read text file '$path': $kind ($err_path)" }
+            }
+            std.Malformed { .. } => {
+                fail PdfExtractError { message: "text file '$path' contains invalid UTF-8" }
+            }
+        }
+    }
+}
+
+/// Pure in-memory stub layer returning fixed text for deterministic tests.
+pub layer PdfExtractor.Stub(text: str): PdfExtractor {
+    fn extract_text(_path: str) -> str fails { PdfExtractError } {
+        text.clone()
+    }
+}

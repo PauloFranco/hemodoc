@@ -1,0 +1,357 @@
+/// Cebraspe `true_false` (Certo / Errado) exam booklet parser.
+/// Tracks discipline/section headings, shared stimulus blocks (`Texto I`, `Acerca de..., julgue os itens`),
+/// supports merging split booklets (CB/CG 1..50/1..60 + Específicos 51..120/61..120),
+/// and pairs parsed items with `gabarito.blood`.
+namespace apostilando_crawler.parser_cebraspe
+
+@derive(Show)
+pub struct ParsedCebraspeItem {
+    pub number: u64
+    pub discipline: str
+    pub stimulus: str
+    pub body: str
+}
+
+@derive(Show)
+pub struct CebraspeParseResult {
+    pub questions: Vec<apostilando_crawler.schema.QuestionRecord>
+    pub warnings: Vec<str>
+    pub errors: Vec<str>
+    pub item_count: u64
+}
+
+/// Returns true for known noise lines (headers, footers, draft banners).
+priv fn is_noise_line(line: str) -> bool {
+    let up = apostilando_crawler.gabarito.fold_upper_ascii(line.trim())
+    if up.is_empty() {
+        return true
+    }
+    if up == "RASCUNHO" || up == "ESPACO LIVRE" {
+        return true
+    }
+    if up.starts_with("CEBRASPE -") || up.starts_with("CESPE -") || up.starts_with("CEBRASPE | ") {
+        return true
+    }
+    if up.starts_with("EDITAL:") || up.starts_with("EDITAL NO") {
+        return true
+    }
+    false
+}
+
+/// Detects a Cebraspe section or discipline heading and returns a normalized label.
+priv fn detect_discipline_heading(line: str) -> Option<str> {
+    let t = line.trim()
+    let up = apostilando_crawler.gabarito.fold_upper_ascii(t)
+    if up.contains("CONHECIMENTOS BASICOS") {
+        return .Some("Conhecimentos Básicos")
+    }
+    if up.contains("CONHECIMENTOS GERAIS") {
+        return .Some("Conhecimentos Gerais")
+    }
+    if up.contains("CONHECIMENTOS ESPECIFICOS") {
+        return .Some("Conhecimentos Específicos")
+    }
+    if up == "LINGUA PORTUGUESA" || up.starts_with("LINGUA PORTUGUESA") && t.len() <= 40 {
+        return .Some("Língua Portuguesa")
+    }
+    if up == "LINGUA INGLESA" || up.starts_with("LINGUA INGLESA") && t.len() <= 40 {
+        return .Some("Língua Inglesa")
+    }
+    if up == "RACIOCINIO LOGICO" || up == "MATEMATICA" || up == "ESTATISTICA" {
+        return .Some(t.clone())
+    }
+    if up == "DIREITO CONSTITUCIONAL" || up == "DIREITO ADMINISTRATIVO" || up == "DIREITO FINANCEIRO" {
+        return .Some(t.clone())
+    }
+    if up == "CONHECIMENTOS BANCARIOS" || up == "ECONOMIA" || up == "MACROECONOMIA" || up == "MICROECONOMIA" {
+        return .Some(t.clone())
+    }
+    if up == "ATUALIDADES" || up == "TECNOLOGIA DA INFORMACAO" || up == "ENGENHARIA DE SOFTWARE" {
+        return .Some(t.clone())
+    }
+    .None
+}
+
+/// Detects the start of a Cebraspe shared stimulus / text block (`Texto I`, `Texto CG1A1-I`, etc.).
+priv fn is_stimulus_header(line: str) -> bool {
+    let up = apostilando_crawler.gabarito.fold_upper_ascii(line.trim())
+    if up.starts_with("TEXTO ") && line.trim().len() <= 40 {
+        return true
+    }
+    if up.starts_with("ACERCA DE") || up.starts_with("COM BASE NO TEXTO") || up.starts_with("A PARTIR DO TEXTO") {
+        return true
+    }
+    if up.starts_with("JULGUE OS ITENS") || up.starts_with("JULGUE OS PROXIMOS ITENS") || up.starts_with("JULGUE O ITEM") {
+        return true
+    }
+    if up.starts_with("NO QUE SE REFERE") && up.contains("JULGUE") {
+        return true
+    }
+    if up.starts_with("A RESPEITO DE") && up.contains("JULGUE") {
+        return true
+    }
+    false
+}
+
+/// Detects a numbered Cebraspe item (`1 Texto...`, `51. Texto...`, `120 Texto...`).
+/// Returns `(item_number, rest_of_line)`.
+priv fn match_item_start(line: str) -> Option<(u64, str)> {
+    let t = line.trim()
+    let len = t.len()
+    let d: u64 = 0
+    while d < len && d < 3 {
+        let b = t.byte(d)
+        if b >= '0' && b <= '9' {
+            d += 1
+        } else {
+            break
+        }
+    }
+    if d == 0 || d >= len {
+        return .None
+    }
+    let next_b = t.byte(d)
+    let after: u64 = d
+    if next_b == '.' || next_b == ')' || next_b == '-' {
+        after = d + 1
+    } else if next_b != ' ' && next_b != '\t' {
+        return .None
+    }
+    if after < len && (t.byte(after) == ' ' || t.byte(after) == '\t') {
+        while after < len && (t.byte(after) == ' ' || t.byte(after) == '\t') {
+            after += 1
+        }
+    }
+    let num_str = t[0..d].clone()
+    let .Some(n) = apostilando_crawler.gabarito.parse_positive_int(num_str) else { return .None }
+    if n < 1 || n > 120 {
+        return .None
+    }
+    let rest = if after < len { t[after..len].trim() } else { "" }
+    if rest.is_empty() {
+        return .None
+    }
+    // Guard against matching years/prose numbers like "2024 foi..." (already d<=3) or "10 % ..."
+    if rest.starts_with("%") || rest.starts_with("mil") || rest.starts_with("bi") {
+        return .None
+    }
+    .Some((n, rest))
+}
+
+priv fn append_line(mut target: str, line: str) {
+    if !target.is_empty() {
+        target.push(" ")
+    }
+    target.push(line.trim())
+}
+
+priv fn flush_item(
+    mut items: Vec<ParsedCebraspeItem>,
+    num: u64,
+    discipline: str,
+    stimulus: str,
+    body: str
+) {
+    if num == 0 {
+        return
+    }
+    let cleaned = body.trim()
+    if cleaned.is_empty() {
+        return
+    }
+    items.push(ParsedCebraspeItem {
+        number: num
+        discipline: discipline.clone()
+        stimulus: stimulus.trim().clone()
+        body: cleaned
+    })
+}
+
+/// Parses extracted Cebraspe text into ordered numbered items with discipline and shared stimulus attached.
+pub fn parse_items(text: str) -> Vec<ParsedCebraspeItem> {
+    let items: Vec<ParsedCebraspeItem> = []
+    let lines = text.lines()
+
+    let current_discipline: str = ""
+    let current_stimulus: str = ""
+    let in_stimulus = false
+
+    let active_num: u64 = 0
+    let active_body: str = ""
+    let active_discipline: str = ""
+    let active_stimulus: str = ""
+
+    for i in 0..lines.len() {
+        let raw = lines[i].trim()
+        if raw.is_empty() {
+            continue
+        }
+        if is_noise_line(raw) {
+            continue
+        }
+        if detect_discipline_heading(raw) is .Some(disc) {
+            flush_item(mut items, active_num, active_discipline, active_stimulus, active_body)
+            active_num = 0
+            active_body = ""
+            current_discipline = disc
+            current_stimulus = ""
+            in_stimulus = false
+            continue
+        }
+        if is_stimulus_header(raw) {
+            flush_item(mut items, active_num, active_discipline, active_stimulus, active_body)
+            active_num = 0
+            active_body = ""
+            if !in_stimulus {
+                current_stimulus = raw.clone()
+                in_stimulus = true
+            } else {
+                append_line(mut current_stimulus, raw)
+            }
+            continue
+        }
+        if match_item_start(raw) is .Some((num, rest)) {
+            flush_item(mut items, active_num, active_discipline, active_stimulus, active_body)
+            in_stimulus = false
+            active_num = num
+            active_body = rest
+            active_discipline = current_discipline.clone()
+            active_stimulus = current_stimulus.clone()
+            continue
+        }
+        if in_stimulus {
+            append_line(mut current_stimulus, raw)
+        } else if active_num > 0 {
+            append_line(mut active_body, raw)
+        } else {
+            append_line(mut current_stimulus, raw)
+        }
+    }
+    flush_item(mut items, active_num, active_discipline, active_stimulus, active_body)
+    items
+}
+
+/// Merges two Cebraspe item lists (e.g. CB/CG 1..50 + Específicos 51..120), sorted by number.
+pub fn merge_item_lists(primary: Vec<ParsedCebraspeItem>, extra: Vec<ParsedCebraspeItem>) -> Vec<ParsedCebraspeItem> {
+    let by_num: Map<u64, ParsedCebraspeItem> = Map.new()
+    for i in 0..primary.len() {
+        let it = primary[i]
+        by_num.insert(it.number, it.clone())
+    }
+    for i in 0..extra.len() {
+        let it = extra[i]
+        by_num.insert(it.number, it.clone())
+    }
+    let keys: Vec<u64> = []
+    let kv = by_num.keys_view()
+    for i in 0..kv.len() {
+        keys.push(kv[i])
+    }
+    keys.sort()
+    let out: Vec<ParsedCebraspeItem> = []
+    for i in 0..keys.len() {
+        if by_num.lookup(keys[i]) is .Some(it) {
+            out.push(it)
+        }
+    }
+    out
+}
+
+priv fn build_stem(stimulus: str, body: str) -> str {
+    let s = stimulus.trim()
+    let b = body.trim()
+    if s.is_empty() {
+        b.clone()
+    } else {
+        "$s\n\n$b"
+    }
+}
+
+priv fn assemble_result(
+    exam: apostilando_crawler.manifest.ManifestExam,
+    items: Vec<ParsedCebraspeItem>,
+    gab: apostilando_crawler.gabarito.GabaritoResult
+) -> CebraspeParseResult {
+    let questions: Vec<apostilando_crawler.schema.QuestionRecord> = []
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+
+    for i in 0..gab.warnings.len() {
+        warnings.push(gab.warnings[i].clone())
+    }
+    for i in 0..gab.errors.len() {
+        errors.push(gab.errors[i].clone())
+    }
+
+    let seen: Set<u64> = Set.new()
+    for i in 0..items.len() {
+        let it = items[i]
+        seen.insert(it.number)
+        let stem = build_stem(it.stimulus, it.body)
+        if apostilando_crawler.schema.has_replacement_char(stem) {
+            warnings.push("exam '${exam.exam_id}' item ${it.number}: contains U+FFFD replacement character")
+        }
+        let stem_len = apostilando_crawler.schema.char_count(stem)
+        if stem_len > apostilando_crawler.schema.MAX_STEM_LEN {
+            warnings.push("exam '${exam.exam_id}' item ${it.number}: stem exceeds 5000 chars ($stem_len)")
+        }
+        let ans_opt = gab.answers.lookup(it.number)
+        if ans_opt is .Some(ans) {
+            questions.push(apostilando_crawler.schema.make_official_tf_question(
+                exam.exam_id,
+                exam.cargo,
+                exam.year,
+                exam.banca,
+                it.number,
+                it.discipline,
+                stem,
+                ans
+            ))
+        } else {
+            errors.push("exam '${exam.exam_id}' item ${it.number}: missing answer in gabarito")
+        }
+    }
+
+    // Warn about gabarito keys not present in parsed items
+    let g_keys = gab.answers.keys_view()
+    for i in 0..g_keys.len() {
+        let k = g_keys[i]
+        if !seen.contains(k) {
+            warnings.push("exam '${exam.exam_id}': gabarito has item $k missing from parsed booklet")
+        }
+    }
+
+    if exam.total_questions > 0 && items.len() != exam.total_questions {
+        warnings.push("exam '${exam.exam_id}': parsed ${items.len()} items, manifest declares totalQuestions=${exam.total_questions}")
+    }
+
+    CebraspeParseResult {
+        questions
+        warnings
+        errors
+        item_count: items.len()
+    }
+}
+
+/// Parses a single combined Cebraspe `true_false` exam booklet and pairs it with `gab`.
+pub fn parse_cebraspe_exam(
+    exam: apostilando_crawler.manifest.ManifestExam,
+    exam_text: str,
+    gab: apostilando_crawler.gabarito.GabaritoResult
+) -> CebraspeParseResult {
+    let items = parse_items(exam_text)
+    assemble_result(exam, items, gab)
+}
+
+/// Merges a split Cebraspe exam (Conhecimentos Básicos/Gerais + Específicos) and pairs with `gab`.
+pub fn parse_cebraspe_split_exam(
+    exam: apostilando_crawler.manifest.ManifestExam,
+    cb_text: str,
+    esp_text: str,
+    gab: apostilando_crawler.gabarito.GabaritoResult
+) -> CebraspeParseResult {
+    let cb_items = parse_items(cb_text)
+    let esp_items = parse_items(esp_text)
+    let merged = merge_item_lists(cb_items, esp_items)
+    assemble_result(exam, merged, gab)
+}
