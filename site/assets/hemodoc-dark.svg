@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 1834 438">
+  <title>hemodoc</title>
+  <filter id="ink" x="-6%" y="-12%" width="112%" height="124%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.00346 0.00449" numOctaves="2" seed="3" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="8" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <g filter="url(#ink)">
+    <!-- Original Dissected Sheet emblem: folded document sliced by crimson extraction cut -->
+    <path fill="#f4f1ea" fill-rule="evenodd" d="M44 8 H182 V74 H248 V146 H24 V28 A20 20 0 0 1 44 8 Z M194 10 L246 62 H194 Z M56 54 H158 V74 H56 Z M56 96 H216 V116 H56 Z"/>
+    <rect x="0" y="158" width="272" height="26" fill="#dc1f3a"/>
+    <path fill="#f4f1ea" fill-rule="evenodd" d="M24 196 H248 V320 A20 20 0 0 1 228 340 H44 A20 20 0 0 1 24 320 Z M56 226 H86 V256 H56 Z M104 231 H216 V251 H104 Z M56 276 H86 V306 H56 Z M104 281 H186 V301 H104 Z"/>
+    <rect x="56" y="226" width="30" height="30" fill="#dc1f3a"/>
+    <!-- Pure-path ultra-condensed HEMODOC wordmark (bone ink) -->
+    <g fill="#f4f1ea">
+      <!-- H -->
+      <path transform="translate(320 0)" d="M0 347.2 V0 H72 V138 H108 V0 H180 V347.2 H108 V198 H72 V347.2 Z"/>
+      <!-- E -->
+      <path transform="translate(528 0)" d="M0 347.2 V0 H152 V59.2 H72 V139 H140 V198 H72 V288 H152 V347.2 Z"/>
+      <!-- M -->
+      <path transform="translate(706 0)" d="M0 347.2 V0 H76 L122 218 L168 0 H244 V347.2 H188 V126 L144 347.2 H100 L56 126 V347.2 Z"/>
+      <!-- O -->
+      <path transform="translate(978 0)" d="M90.5 350.3Q46.5 350.3 23.3 325.2Q0 300 0 252.5V87.6Q0 43 23.1 19.9Q46.1 -3.2 90.5 -3.2Q135 -3.2 158 19.9Q181 43 181 87.6V252.5Q181 300 157.8 325.2Q134.5 350.3 90.5 350.3ZM91.2 286.4Q107.8 286.4 107.8 255.9V86.4Q107.8 60.8 91.6 60.8Q73.2 60.8 73.2 87V256.3Q73.2 272.4 77.4 279.4Q81.6 286.4 91.2 286.4Z"/>
+      <!-- D -->
+      <path transform="translate(1187 0)" d="M0 347.2V0H100.9Q140.5 0 160.6 20.8Q180.6 41.6 180.6 81.7V244.2Q180.6 293.5 162.3 320.4Q144.1 347.2 98.4 347.2ZM73.8 285.8H86.5Q106.8 285.8 106.8 267.3V88.2Q106.8 70.8 101.9 65.8Q97 60.8 82 60.8H73.8Z"/>
+      <!-- O -->
+      <path transform="translate(1396 0)" d="M90.5 350.3Q46.5 350.3 23.3 325.2Q0 300 0 252.5V87.6Q0 43 23.1 19.9Q46.1 -3.2 90.5 -3.2Q135 -3.2 158 19.9Q181 43 181 87.6V252.5Q181 300 157.8 325.2Q134.5 350.3 90.5 350.3ZM91.2 286.4Q107.8 286.4 107.8 255.9V86.4Q107.8 60.8 91.6 60.8Q73.2 60.8 73.2 87V256.3Q73.2 272.4 77.4 279.4Q81.6 286.4 91.2 286.4Z"/>
+      <!-- C -->
+      <path transform="translate(1605 0)" d="M90.5 350.3Q46.5 350.3 23.3 325.2Q0 300 0 252.5V87.6Q0 43 23.1 19.9Q46.1 -3.2 90.5 -3.2Q135 -3.2 158 19.9Q181 43 181 87.6V128H107.8V86.4Q107.8 60.8 91.6 60.8Q73.2 60.8 73.2 87V256.3Q73.2 272.4 77.4 279.4Q81.6 286.4 91.2 286.4Q107.8 286.4 107.8 255.9V216H181V252.5Q181 300 157.8 325.2Q134.5 350.3 90.5 350.3Z"/>
+    </g>
+    <!-- Crimson registration underline beneath DOC -->
+    <rect x="1187" y="366" width="599" height="18" fill="#dc1f3a"/>
+  </g>
+</svg>

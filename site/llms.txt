@@ -1,0 +1,59 @@
+# hemodoc
+
+> Pure Blood 0.0.25 library and CLI for crawling public HTTP(S) sites, extracting PDF/text documents, and parsing pluggable structured assessments. Zero third-party Blood dependencies. MIT licensed. Pre-1.0 with no backward compatibility guarantee. Blood's own TLS stack is pre-alpha and unaudited; live downloads use `HttpTransport.CurlCli` (system `curl`, no `-L`).
+
+## Install
+
+Import as a Blood library (root package has `name: "hemodoc"`, no `entry:`):
+
+    blood pkg add github:PauloFranco/hemodoc@v0.2.0 --caps Fs,Process
+
+Or build the standalone CLI from the workspace root:
+
+    blood build hemodoc_cli.main --release
+
+Optional live PDF text backend (MIT `sn41lz/bpdf`):
+
+    git clone https://github.com/sn41lz/bpdf.git /tmp/bpdf
+    cd /tmp/bpdf && BLOOD_TOOLCHAIN=local blood check && BLOOD_TOOLCHAIN=local blood build --release -o "$HOME/.local/bin/bpdf"
+
+## Verify
+
+    blood check
+    blood lint
+    blood test --engine vm
+    blood test
+
+## Service Effects
+
+- `hemodoc.fetch.HttpTransport`: default `Unavailable`; `CurlCli` (live curl, no `-L`); `Mock(routes)`
+- `hemodoc.pdf.PdfExtractor`: `BpdfCli(bin_path)`; `PlainText`; `Stub(text)`; `MapStub(files)`
+- `hemodoc.structured.classifier.ItemClassifier`: default `Noop`; `KeywordRules(move rules, move default_category)`
+
+## CLI Subcommands
+
+Exit codes: `0` ok, `1` runtime error, `2` usage error.
+
+- `hemodoc --version | -V | version`
+- `hemodoc --help | -h | help`
+- `hemodoc inspect <file.pdf> [--format json|text]`
+- `hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--bpdf-bin <path>] [--strip-line <text>] [--no-default-noise]`
+- `hemodoc fetch <url> --out <path> [--require-pdf] [--overwrite] [--max-bytes N]`
+- `hemodoc crawl <url> [--max-depth N] [--max-pages N] [--same-host|--any-host] [--path-prefix <p>] [--pdf-only] [--no-robots] [--download-dir <dir>] [--format json|text]`
+- `hemodoc parse --profile <document|true_false|multiple_choice> --input <path> [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>] [--booklet <label>] [--split-offset N] [--lang en|pt] [--format json|jsonl|md] [--out <path>] [--from-text] [--bpdf-bin <path>] [--strip-line <text>]`
+- `hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>] [--out-dir <dir>] [--format json|jsonl|md] [--offline] [--from-text] [--bpdf-bin <path>]`
+
+## Docs & Agent Instructions
+
+- Docs site: https://paulofranco.github.io/hemodoc/
+- Repository: https://github.com/PauloFranco/hemodoc
+- Changelog: `CHANGELOG.md`
+- Agent skill: `skills/hemodoc/SKILL.md`
+- Docs index: `docs/README.md`
+- Quickstart: `docs/quickstart.md`
+- Library API: `docs/library.md`
+- CLI reference: `docs/cli.md`
+- Architecture: `docs/architecture.md`
+- Security model: `docs/security.md`
+- Manifest schema: `schemas/manifest.schema.json`
+- Sample fixtures: `fixtures/sample-manifest.json`

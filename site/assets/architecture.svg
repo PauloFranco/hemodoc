@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 530" width="1120" height="530">
+  <title>hemodoc pipeline and service effect architecture</title>
+  <defs>
+    <marker id="arrow-bone" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f4f1ea"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc1f3a"/>
+    </marker>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#141212" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer printed plate -->
+  <rect x="0.5" y="0.5" width="1119" height="529" fill="#090909" stroke="#2b2424" stroke-width="1"/>
+  <rect x="1" y="1" width="1118" height="528" fill="url(#grid)" opacity="0.65"/>
+
+  <!-- Corner registration ticks -->
+  <g stroke="#dc1f3a" stroke-width="1.5" opacity="0.85">
+    <path d="M18 30 V18 H30"/>
+    <path d="M1090 18 H1102 V30"/>
+    <path d="M18 500 V512 H30"/>
+    <path d="M1090 512 H1102 V500"/>
+  </g>
+
+  <!-- Sheet header -->
+  <g font-family="ui-monospace, 'IBM Plex Mono', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="40" y="42" fill="#dc1f3a" font-size="11" font-weight="700" letter-spacing="2">PLATE 01 // PIPELINE &amp; SERVICE EFFECTS</text>
+    <text x="1080" y="42" fill="#686868" font-size="11" text-anchor="end" letter-spacing="1">HEMODOC 0.2.0 · BLOOD 0.0.25</text>
+    <line x1="40" y1="56" x2="1080" y2="56" stroke="#2b2424" stroke-width="1"/>
+
+    <!-- Section label: stages -->
+    <text x="40" y="84" fill="#686868" font-size="10" letter-spacing="1.8">FIVE-STAGE PURE-BLOOD PIPELINE</text>
+
+    <!-- Stage 01: FETCH -->
+    <g transform="translate(40, 100)">
+      <rect width="184" height="106" fill="#131010" stroke="#2b2424" stroke-width="1"/>
+      <rect x="0" y="0" width="38" height="20" fill="#dc1f3a"/>
+      <text x="19" y="14" fill="#090909" font-size="11" font-weight="700" text-anchor="middle">01</text>
+      <text x="16" y="46" fill="#f4f1ea" font-size="15" font-weight="700" letter-spacing="0.8">FETCH</text>
+      <text x="16" y="68" fill="#e3e1dd" font-size="11">hemodoc.fetch</text>
+      <text x="16" y="88" fill="#8a8a8a" font-size="10">SSRF per-hop · no -L</text>
+    </g>
+
+    <!-- Stage 02: CRAWL -->
+    <g transform="translate(254, 100)">
+      <rect width="184" height="106" fill="#131010" stroke="#2b2424" stroke-width="1"/>
+      <rect x="0" y="0" width="38" height="20" fill="#dc1f3a"/>
+      <text x="19" y="14" fill="#090909" font-size="11" font-weight="700" text-anchor="middle">02</text>
+      <text x="16" y="46" fill="#f4f1ea" font-size="15" font-weight="700" letter-spacing="0.8">CRAWL</text>
+      <text x="16" y="68" fill="#e3e1dd" font-size="11">hemodoc.crawl</text>
+      <text x="16" y="88" fill="#8a8a8a" font-size="10">RFC 9309 · BFS links</text>
+    </g>
+
+    <!-- Stage 03: EXTRACT -->
+    <g transform="translate(468, 100)">
+      <rect width="184" height="106" fill="#131010" stroke="#2b2424" stroke-width="1"/>
+      <rect x="0" y="0" width="38" height="20" fill="#dc1f3a"/>
+      <text x="19" y="14" fill="#090909" font-size="11" font-weight="700" text-anchor="middle">03</text>
+      <text x="16" y="46" fill="#f4f1ea" font-size="15" font-weight="700" letter-spacing="0.8">EXTRACT</text>
+      <text x="16" y="68" fill="#e3e1dd" font-size="11">hemodoc.pdf / doc</text>
+      <text x="16" y="88" fill="#8a8a8a" font-size="10">%PDF- · pages · noise</text>
+    </g>
+
+    <!-- Stage 04: PARSE -->
+    <g transform="translate(682, 100)">
+      <rect width="184" height="106" fill="#131010" stroke="#2b2424" stroke-width="1"/>
+      <rect x="0" y="0" width="38" height="20" fill="#dc1f3a"/>
+      <text x="19" y="14" fill="#090909" font-size="11" font-weight="700" text-anchor="middle">04</text>
+      <text x="16" y="46" fill="#f4f1ea" font-size="15" font-weight="700" letter-spacing="0.8">PARSE</text>
+      <text x="16" y="68" fill="#e3e1dd" font-size="11">hemodoc.structured.*</text>
+      <text x="16" y="88" fill="#8a8a8a" font-size="10">TF / MC · answer keys</text>
+    </g>
+
+    <!-- Stage 05: EXPORT -->
+    <g transform="translate(896, 100)">
+      <rect width="184" height="106" fill="#131010" stroke="#2b2424" stroke-width="1"/>
+      <rect x="0" y="0" width="38" height="20" fill="#dc1f3a"/>
+      <text x="19" y="14" fill="#090909" font-size="11" font-weight="700" text-anchor="middle">05</text>
+      <text x="16" y="46" fill="#f4f1ea" font-size="15" font-weight="700" letter-spacing="0.8">EXPORT</text>
+      <text x="16" y="68" fill="#e3e1dd" font-size="11">hemodoc.export</text>
+      <text x="16" y="88" fill="#8a8a8a" font-size="10">JSON · JSONL · MD</text>
+    </g>
+
+    <!-- Horizontal arrows between stages -->
+    <g stroke="#f4f1ea" stroke-width="1.5" marker-end="url(#arrow-bone)">
+      <line x1="224" y1="153" x2="250" y2="153"/>
+      <line x1="438" y1="153" x2="464" y2="153"/>
+      <line x1="652" y1="153" x2="678" y2="153"/>
+      <line x1="866" y1="153" x2="892" y2="153"/>
+    </g>
+
+    <!-- Middle orchestration rail -->
+    <g transform="translate(40, 240)">
+      <rect width="1040" height="58" fill="#0e0c0c" stroke="#3a2f2f" stroke-width="1"/>
+      <rect x="0" y="0" width="6" height="58" fill="#dc1f3a"/>
+      <text x="24" y="25" fill="#f4f1ea" font-size="12" font-weight="700" letter-spacing="0.8">ORCHESTRATION RAIL</text>
+      <text x="24" y="44" fill="#8a8a8a" font-size="11">hemodoc.manifest + hemodoc.pipeline  ·  parse_manifest  -&gt;  fetch_job_files  -&gt;  run_job</text>
+      <text x="1020" y="34" fill="#a2a2a2" font-size="11" text-anchor="end">schemas/manifest.schema.json</text>
+    </g>
+
+    <!-- Subtle vertical ticks linking rail to pipeline -->
+    <g stroke="#3a2f2f" stroke-width="1">
+      <line x1="132" y1="206" x2="132" y2="240"/>
+      <line x1="346" y1="206" x2="346" y2="240"/>
+      <line x1="560" y1="206" x2="560" y2="240"/>
+      <line x1="774" y1="206" x2="774" y2="240"/>
+      <line x1="988" y1="206" x2="988" y2="240"/>
+    </g>
+
+    <!-- Dashed crimson upward connectors labeled provide { ... } -->
+    <g stroke="#dc1f3a" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-red)">
+      <line x1="205" y1="382" x2="205" y2="302"/>
+      <line x1="560" y1="382" x2="560" y2="302"/>
+      <line x1="915" y1="382" x2="915" y2="302"/>
+    </g>
+    <g fill="#dc1f3a" font-size="10" font-weight="700" text-anchor="middle">
+      <rect x="148" y="320" width="114" height="18" fill="#090909"/>
+      <text x="205" y="333">provide { ... }</text>
+      <rect x="503" y="320" width="114" height="18" fill="#090909"/>
+      <text x="560" y="333">provide { ... }</text>
+      <rect x="858" y="320" width="114" height="18" fill="#090909"/>
+      <text x="915" y="333">provide { ... }</text>
+    </g>
+
+    <!-- Section label: effects -->
+    <text x="40" y="370" fill="#686868" font-size="10" letter-spacing="1.8">PLUGGABLE BLOOD SERVICE EFFECTS</text>
+
+    <!-- Effect 1: HttpTransport -->
+    <g transform="translate(40, 386)">
+      <rect width="330" height="98" fill="#131010" stroke="#dc1f3a" stroke-width="1"/>
+      <text x="18" y="26" fill="#dc1f3a" font-size="10" font-weight="700" letter-spacing="1.4">SERVICE // hemodoc.fetch</text>
+      <text x="18" y="50" fill="#f4f1ea" font-size="15" font-weight="700">HttpTransport</text>
+      <text x="18" y="76" fill="#a2a2a2" font-size="11">Unavailable · CurlCli · Mock(routes)</text>
+    </g>
+
+    <!-- Effect 2: PdfExtractor -->
+    <g transform="translate(395, 386)">
+      <rect width="330" height="98" fill="#131010" stroke="#dc1f3a" stroke-width="1"/>
+      <text x="18" y="26" fill="#dc1f3a" font-size="10" font-weight="700" letter-spacing="1.4">SERVICE // hemodoc.pdf</text>
+      <text x="18" y="50" fill="#f4f1ea" font-size="15" font-weight="700">PdfExtractor</text>
+      <text x="18" y="76" fill="#a2a2a2" font-size="11">BpdfCli · PlainText · Stub · MapStub</text>
+    </g>
+
+    <!-- Effect 3: ItemClassifier -->
+    <g transform="translate(750, 386)">
+      <rect width="330" height="98" fill="#131010" stroke="#dc1f3a" stroke-width="1"/>
+      <text x="18" y="26" fill="#dc1f3a" font-size="10" font-weight="700" letter-spacing="1.4">SERVICE // hemodoc.structured.classifier</text>
+      <text x="18" y="50" fill="#f4f1ea" font-size="15" font-weight="700">ItemClassifier</text>
+      <text x="18" y="76" fill="#a2a2a2" font-size="11">Noop · KeywordRules(rules, default)</text>
+    </g>
+
+    <!-- Footer caption -->
+    <text x="40" y="508" fill="#686868" font-size="10">Pure transforms stay effect-free. Callers bind I/O layers at CLI, worker, or test boundaries.</text>
+    <text x="1080" y="508" fill="#686868" font-size="10" text-anchor="end">ZERO THIRD-PARTY BLOOD DEPS</text>
+  </g>
+</svg>
