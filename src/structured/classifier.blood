@@ -1,0 +1,95 @@
+/// Pluggable item classification over structured assessments.
+namespace hemodoc.structured.classifier
+
+pub service ItemClassifier default ItemClassifier.Noop {
+    fn classify(item: hemodoc.structured.types.StructuredItem) -> hemodoc.structured.types.Classification
+}
+
+pub layer ItemClassifier.Noop: ItemClassifier {
+    fn classify(_item: hemodoc.structured.types.StructuredItem) -> hemodoc.structured.types.Classification {
+        hemodoc.structured.types.Classification {
+            category: ""
+            subcategory: ""
+            tags: []
+        }
+    }
+}
+
+priv fn item_haystack(item: hemodoc.structured.types.StructuredItem) -> str {
+    let hay: str = "${item.section} ${item.stimulus} ${item.prompt}"
+    for i in 0..item.options.len() {
+        hay.push(" ")
+        hay.push(item.options[i].text)
+    }
+    hemodoc.structured.util.fold_upper_ascii(hay)
+}
+
+priv fn score_rule(hay: str, rule: hemodoc.structured.types.KeywordRule) -> u64 {
+    let score: u64 = 0
+    for i in 0..rule.keywords.len() {
+        let kw = hemodoc.structured.util.fold_upper_ascii(rule.keywords[i])
+        if !kw.is_empty() && hay.contains(kw) {
+            score += rule.weight
+        }
+    }
+    score
+}
+
+/// Scores `item` against `rules`; the highest positive score wins, else `default_category`.
+pub fn classify_with_keyword_rules(
+    item: hemodoc.structured.types.StructuredItem,
+    rules: Vec<hemodoc.structured.types.KeywordRule>,
+    default_category: str
+) -> hemodoc.structured.types.Classification {
+    let hay = item_haystack(item)
+    let best_score: u64 = 0
+    let best_idx: Option<u64> = .None
+    for i in 0..rules.len() {
+        let score = score_rule(hay, rules[i])
+        if score > best_score {
+            best_score = score
+            best_idx = .Some(i)
+        }
+    }
+    if best_idx is .Some(idx) && best_score > 0 {
+        let rule = rules[idx]
+        hemodoc.structured.types.Classification {
+            category: rule.category.clone()
+            subcategory: rule.subcategory.clone()
+            tags: rule.tags.clone()
+        }
+    } else {
+        hemodoc.structured.types.Classification {
+            category: default_category.clone()
+            subcategory: ""
+            tags: []
+        }
+    }
+}
+
+pub layer ItemClassifier.KeywordRules(move rules: Vec<hemodoc.structured.types.KeywordRule>, move default_category: str): ItemClassifier {
+    fn classify(item: hemodoc.structured.types.StructuredItem) -> hemodoc.structured.types.Classification {
+        classify_with_keyword_rules(item, rules, default_category)
+    }
+}
+
+/// Rebuilds `a` with classified category, subcategory, and tags on every item.
+pub fn classify_assessment(a: hemodoc.structured.types.Assessment) -> hemodoc.structured.types.Assessment needs { ItemClassifier } {
+    let items: Vec<hemodoc.structured.types.StructuredItem> = []
+    for i in 0..a.items.len() {
+        let it = a.items[i].clone()
+        let cls = ItemClassifier.classify(it)
+        it.category = cls.category
+        it.subcategory = cls.subcategory
+        it.tags = cls.tags
+        items.push(it)
+    }
+    hemodoc.structured.types.Assessment {
+        id: a.id.clone()
+        title: a.title.clone()
+        metadata: a.metadata.clone()
+        items
+        warnings: a.warnings.clone()
+        errors: a.errors.clone()
+    }
+}

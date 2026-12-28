@@ -1,0 +1,276 @@
+/// Domain-agnostic structured assessment types.
+namespace hemodoc.structured.types
+
+@derive(Copy, Eq, Show)
+pub enum ItemFormat {
+    TrueFalse
+    MultipleChoice
+    FreeText
+}
+
+pub fn format_name(f: ItemFormat) -> str {
+    match f {
+        ItemFormat.TrueFalse => "true_false"
+        ItemFormat.MultipleChoice => "multiple_choice"
+        ItemFormat.FreeText => "free_text"
+    }
+}
+
+@derive(Eq, Show)
+pub struct ChoiceOption {
+    pub key: str
+    pub text: str
+}
+
+@derive(Show)
+pub struct StructuredItem {
+    pub id: str
+    pub number: u64
+    pub section: str
+    pub stimulus: str
+    pub prompt: str
+    pub format: ItemFormat
+    pub options: Vec<ChoiceOption>
+    pub answer: str
+    pub is_void: bool
+    pub category: str
+    pub subcategory: str
+    pub tags: Vec<str>
+}
+
+@derive(Show)
+pub struct AnswerKey {
+    pub answers: Map<u64, str>
+    pub matched_section: str
+    pub warnings: Vec<str>
+    pub errors: Vec<str>
+}
+
+pub fn empty_answer_key() -> AnswerKey {
+    AnswerKey {
+        answers: Map.new()
+        matched_section: ""
+        warnings: []
+        errors: []
+    }
+}
+
+@derive(Show)
+pub struct Classification {
+    pub category: str
+    pub subcategory: str
+    pub tags: Vec<str>
+}
+
+@derive(Show)
+pub struct KeywordRule {
+    pub category: str
+    pub subcategory: str
+    pub keywords: Vec<str>
+    pub tags: Vec<str>
+    pub weight: u64
+}
+
+@derive(Show)
+pub struct NoiseConfig {
+    pub exact_lines: Vec<str>
+    pub prefixes: Vec<str>
+    pub contains_any: Vec<str>
+}
+
+pub fn default_noise_config() -> NoiseConfig {
+    NoiseConfig {
+        exact_lines: ["DRAFT", "SCRATCH", "RASCUNHO", "ESPACO LIVRE"]
+        prefixes: ["PAGE ", "PAGINA "]
+        contains_any: ["FREE SPACE"]
+    }
+}
+
+@derive(Show)
+pub struct ParseConfig {
+    pub id_prefix: str
+    pub section_headings: Vec<str>
+    pub noise: NoiseConfig
+    pub true_key: str
+    pub true_label: str
+    pub false_key: str
+    pub false_label: str
+    pub option_keys: Vec<str>
+    pub void_tokens: Vec<str>
+    pub max_item_number: u64
+}
+
+priv fn shared_void_tokens() -> Vec<str> {
+    ["VOID", "CANCELLED", "ANNULLED", "ANULADA", "X", "*"]
+}
+
+pub fn default_tf_config(id_prefix: str) -> ParseConfig {
+    ParseConfig {
+        id_prefix: id_prefix.clone()
+        section_headings: []
+        noise: default_noise_config()
+        true_key: "T"
+        true_label: "True"
+        false_key: "F"
+        false_label: "False"
+        option_keys: ["T", "F"]
+        void_tokens: shared_void_tokens()
+        max_item_number: 500
+    }
+}
+
+pub fn portuguese_tf_config(id_prefix: str) -> ParseConfig {
+    ParseConfig {
+        id_prefix: id_prefix.clone()
+        section_headings: []
+        noise: default_noise_config()
+        true_key: "C"
+        true_label: "Certo"
+        false_key: "E"
+        false_label: "Errado"
+        option_keys: ["C", "E"]
+        void_tokens: shared_void_tokens()
+        max_item_number: 500
+    }
+}
+
+pub fn default_mc_config(id_prefix: str) -> ParseConfig {
+    ParseConfig {
+        id_prefix: id_prefix.clone()
+        section_headings: []
+        noise: default_noise_config()
+        true_key: "T"
+        true_label: "True"
+        false_key: "F"
+        false_label: "False"
+        option_keys: ["A", "B", "C", "D", "E"]
+        void_tokens: shared_void_tokens()
+        max_item_number: 500
+    }
+}
+
+@derive(Show)
+pub struct Assessment {
+    pub id: str
+    pub title: str
+    pub metadata: Map<str, str>
+    pub items: Vec<StructuredItem>
+    pub warnings: Vec<str>
+    pub errors: Vec<str>
+}
+
+@derive(Show)
+pub struct ValidationIssue {
+    pub field: str
+    pub message: str
+}
+
+/// Zero-padded 3-digit item id, slugified, capped at 120 characters.
+pub fn make_item_id(id_prefix: str, number: u64) -> str {
+    let padded = hemodoc.structured.util.pad3(number)
+    hemodoc.structured.util.slugify("$id_prefix-$padded", 120)
+}
+
+priv fn option_keys_of(item: StructuredItem) -> Vec<str> {
+    let keys: Vec<str> = []
+    for i in 0..item.options.len() {
+        keys.push(item.options[i].key.clone())
+    }
+    keys
+}
+
+priv fn key_matches(item: StructuredItem, ans: str) -> bool {
+    hemodoc.structured.util.vec_contains_upper(option_keys_of(item), ans)
+}
+
+priv fn push_issue(mut out: Vec<ValidationIssue>, field: str, message: str) {
+    out.push(ValidationIssue { field: field.clone(), message: message.clone() })
+}
+
+/// Checks identity, numbering, prompts, options, answers, and void flags.
+pub fn validate_assessment(a: Assessment) -> Vec<ValidationIssue> {
+    let issues: Vec<ValidationIssue> = []
+    if a.id.trim().is_empty() {
+        push_issue(mut issues, "id", "assessment id is empty")
+    }
+
+    let seen_ids: Set<str> = Set.new()
+    let seen_nums: Set<u64> = Set.new()
+
+    for i in 0..a.items.len() {
+        let item = a.items[i]
+        let field = "items[$i]"
+        if item.id.trim().is_empty() {
+            push_issue(mut issues, field, "item id is empty")
+        } else if seen_ids.contains(item.id) {
+            push_issue(mut issues, field, "duplicate item id '${item.id}'")
+        } else {
+            seen_ids.insert(item.id.clone())
+        }
+
+        if item.number == 0 {
+            push_issue(mut issues, field, "item number must be positive")
+        } else if seen_nums.contains(item.number) {
+            push_issue(mut issues, field, "duplicate item number ${item.number}")
+        } else {
+            seen_nums.insert(item.number)
+        }
+
+        if item.prompt.trim().is_empty() {
+            push_issue(mut issues, field, "prompt is empty")
+        }
+
+        match item.format {
+            ItemFormat.TrueFalse => {
+                if item.options.len() != 2 {
+                    push_issue(mut issues, field, "true/false items need exactly 2 options")
+                }
+            }
+            ItemFormat.MultipleChoice => {
+                if item.options.len() < 2 {
+                    push_issue(mut issues, field, "multiple-choice items need at least 2 options")
+                }
+            }
+            ItemFormat.FreeText => {
+                if !item.options.is_empty() {
+                    push_issue(mut issues, field, "free-text items must not carry options")
+                }
+            }
+        }
+
+        let opt_keys: Set<str> = Set.new()
+        for k in 0..item.options.len() {
+            let key = item.options[k].key.trim()
+            if key.is_empty() {
+                push_issue(mut issues, field, "option key is empty")
+            } else {
+                let folded = hemodoc.structured.util.fold_upper_ascii(key)
+                if opt_keys.contains(folded) {
+                    push_issue(mut issues, field, "duplicate option key '$key'")
+                } else {
+                    opt_keys.insert(folded)
+                }
+            }
+        }
+
+        let ans = item.answer.trim()
+        let matches_opt = !ans.is_empty() && key_matches(item, ans)
+        let folded_ans = hemodoc.structured.util.fold_upper_ascii(ans)
+        if ans.is_empty() {
+            if item.is_void {
+                push_issue(mut issues, field, "is_void is set but answer is empty")
+            }
+        } else if matches_opt {
+            if item.is_void {
+                push_issue(mut issues, field, "is_void is set but answer is a valid option token")
+            }
+        } else if item.is_void {
+            if folded_ans.is_empty() {
+                push_issue(mut issues, field, "void answer is empty")
+            }
+        } else {
+            push_issue(mut issues, field, "answer '$ans' is not a valid option token or VOID")
+        }
+    }
+    issues
+}

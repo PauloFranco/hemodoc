@@ -1,0 +1,655 @@
+/// Generic multiple-choice booklet parser.
+namespace hemodoc.structured.multiple_choice
+
+priv fn fold(s: str) -> str {
+    hemodoc.structured.util.fold_upper_ascii(s)
+}
+
+priv fn split_ws(line: str) -> Vec<str> {
+    hemodoc.structured.util.split_ws(line)
+}
+
+priv fn parse_num(tok: str, max_val: u64) -> Option<u64> {
+    hemodoc.structured.util.parse_positive_int(hemodoc.structured.util.strip_punct(tok), max_val)
+}
+
+priv fn is_noise(line: str, cfg: hemodoc.structured.types.ParseConfig) -> bool {
+    let t = line.trim()
+    let up = fold(t)
+    if up.is_empty() {
+        return true
+    }
+    if hemodoc.structured.util.vec_contains_upper(cfg.noise.exact_lines, up) {
+        return true
+    }
+    for i in 0..cfg.noise.prefixes.len() {
+        let p = fold(cfg.noise.prefixes[i])
+        if !p.is_empty() && up.starts_with(p) {
+            return true
+        }
+    }
+    for i in 0..cfg.noise.contains_any.len() {
+        if hemodoc.structured.util.folded_contains(up, cfg.noise.contains_any[i]) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn detect_section(line: str, cfg: hemodoc.structured.types.ParseConfig) -> Option<str> {
+    let t = line.trim()
+    if t.is_empty() || t.len() > 80 {
+        return .None
+    }
+    for i in 0..cfg.section_headings.len() {
+        let h = cfg.section_headings[i]
+        if hemodoc.structured.util.folded_eq(t, h) || hemodoc.structured.util.folded_contains(t, h) {
+            return .Some(t.clone())
+        }
+    }
+    let up = fold(t)
+    if up.starts_with("SECTION ") || up.starts_with("SECAO ") || up.starts_with("PART ") || up.starts_with("BLOCO ") {
+        return .Some(t.clone())
+    }
+    .None
+}
+
+priv fn detect_stimulus_range(line: str, max_val: u64) -> Option<(u64, u64)> {
+    let up = fold(line)
+    let has_q = up.contains("QUEST") || up.contains("ITEM") || up.contains("QUESTION")
+    if !has_q {
+        return .None
+    }
+    if !up.contains("TEXT") && !up.contains("TEXTO") && !up.contains("PASSAGE")
+        && !up.contains("REFER") && !up.contains("RESPOND") && !up.contains("CONSIDER")
+        && !up.contains("READ") && !up.contains("LEIA") && !up.contains("BASE") && !up.contains("INSTRU") {
+        return .None
+    }
+    let tokens = split_ws(up)
+    let nums: Vec<u64> = []
+    for i in 0..tokens.len() {
+        let tok = tokens[i]
+        let clean: str = ""
+        for j in 0..tok.len() {
+            let b = tok.byte(j)
+            if b >= '0' && b <= '9' {
+                std.text.push_byte(mut clean, b)
+            }
+        }
+        if !clean.is_empty() && clean.len() <= 3 {
+            if parse_num(clean, max_val) is .Some(n) {
+                nums.push(n)
+            }
+        }
+    }
+    if nums.len() >= 2 {
+        let lo = nums[0]
+        let hi = nums[1]
+        if lo <= hi && hi - lo <= 30 && (up.contains(" TO ") || up.contains(" A ") || up.contains(" E ")
+            || up.contains(" ATE ") || up.contains("-") || up.contains(" AND ")) {
+            return .Some((lo, hi))
+        }
+    }
+    .None
+}
+
+priv fn rest_after_token(line: str, skip_tokens: u64) -> str {
+    let tokens = split_ws(line.trim())
+    if tokens.len() <= skip_tokens {
+        return ""
+    }
+    let out: str = ""
+    for i in skip_tokens..tokens.len() {
+        if !out.is_empty() {
+            out.push(" ")
+        }
+        out.push(tokens[i])
+    }
+    out
+}
+
+priv fn match_question_start(line: str, cfg: hemodoc.structured.types.ParseConfig) -> Option<(u64, str)> {
+    let t = line.trim()
+    let up = fold(t)
+    if up.starts_with("QUESTION ") || up.starts_with("QUESTAO ") || up.starts_with("ITEM ") {
+        let tokens = split_ws(t)
+        if tokens.len() >= 2 {
+            if parse_num(tokens[1], cfg.max_item_number) is .Some(n) {
+                return .Some((n, rest_after_token(t, 2)))
+            }
+        }
+    }
+
+    let len = t.len()
+    let d: u64 = 0
+    while d < len && d < 3 {
+        let b = t.byte(d)
+        if b >= '0' && b <= '9' {
+            d += 1
+        } else {
+            break
+        }
+    }
+    if d == 0 {
+        return .None
+    }
+    let .Some(n) = parse_num(t[0..d].clone(), cfg.max_item_number) else { return .None }
+    if d == len {
+        return .Some((n, ""))
+    }
+    let sep = t.byte(d)
+    if sep != '.' && sep != ')' && sep != '-' {
+        return .None
+    }
+    let after = d + 1
+    while after < len && (t.byte(after) == ' ' || t.byte(after) == '\t') {
+        after += 1
+    }
+    let rest = if after < len { t[after..len].trim() } else { "" }
+    .Some((n, rest))
+}
+
+priv fn key_byte(key: str) -> u8 {
+    if key.is_empty() {
+        return 0
+    }
+    let b = key.byte(0)
+    if b >= 'a' && b <= 'z' { b - 32 } else { b }
+}
+
+priv fn match_option_start(line: str, option_keys: Vec<str>) -> Option<(str, str)> {
+    let t = line.trim()
+    let len = t.len()
+    if len < 2 || option_keys.is_empty() {
+        return .None
+    }
+    if t.byte(0) == '(' && len >= 3 {
+        let ch = t.byte(1)
+        let upper = if ch >= 'a' && ch <= 'z' { ch - 32 } else { ch }
+        if t.byte(2) == ')' {
+            for i in 0..option_keys.len() {
+                if key_byte(option_keys[i]) == upper {
+                    let rest = if len > 3 { t[3..len].trim() } else { "" }
+                    return .Some((option_keys[i].clone(), rest))
+                }
+            }
+        }
+    }
+    let ch = t.byte(0)
+    let upper = if ch >= 'a' && ch <= 'z' { ch - 32 } else { ch }
+    if len >= 2 {
+        let b1 = t.byte(1)
+        if b1 == ')' || b1 == '.' {
+            for i in 0..option_keys.len() {
+                if key_byte(option_keys[i]) == upper {
+                    let rest = t[2..len].trim()
+                    return .Some((option_keys[i].clone(), rest))
+                }
+            }
+        }
+    }
+    .None
+}
+
+priv fn expected_key(option_keys: Vec<str>, existing_len: u64) -> str {
+    if existing_len < option_keys.len() {
+        option_keys[existing_len].clone()
+    } else {
+        ""
+    }
+}
+
+priv fn is_valid_next(option_keys: Vec<str>, existing_len: u64, key: str) -> bool {
+    let exp = expected_key(option_keys, existing_len)
+    !exp.is_empty() && fold(exp) == fold(key)
+}
+
+priv fn find_inline_option_marker(s: str, target_key: u8) -> Option<u64> {
+    if target_key == 0 || s.len() < 3 {
+        return .None
+    }
+    let len = s.len()
+    let i: u64 = 0
+    while i + 3 <= len {
+        let prev_ok = (i == 0) || s.byte(i - 1) == ' ' || s.byte(i - 1) == '\t'
+        if prev_ok && s.byte(i) == '(' && s.byte(i + 2) == ')' {
+            let ch = s.byte(i + 1)
+            let upper = if ch >= 'a' && ch <= 'z' { ch - 32 } else { ch }
+            if upper == target_key {
+                let after_ok = (i + 3 == len) || s.byte(i + 3) == ' ' || s.byte(i + 3) == '\t'
+                if after_ok {
+                    return .Some(i)
+                }
+            }
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn is_only_digits_and_spaces(s: str) -> bool {
+    let t = s.trim()
+    if t.is_empty() {
+        return true
+    }
+    for i in 0..t.len() {
+        let b = t.byte(i)
+        if !((b >= '0' && b <= '9') || b == ' ' || b == '\t') {
+            return false
+        }
+    }
+    true
+}
+
+@derive(Show)
+priv struct StimulusRange {
+    start_q: u64
+    end_q: u64
+    text: str
+}
+
+@derive(Show)
+priv struct ParsedMc {
+    number: u64
+    section: str
+    stimulus: str
+    stem: str
+    options: Vec<hemodoc.structured.types.ChoiceOption>
+}
+
+priv fn find_stimulus_for(ranges: Vec<StimulusRange>, q_num: u64) -> str {
+    let out: str = ""
+    for i in 0..ranges.len() {
+        let r = ranges[i]
+        if q_num >= r.start_q && q_num <= r.end_q && !r.text.trim().is_empty() {
+            if !out.is_empty() {
+                out.push("\n\n")
+            }
+            out.push(r.text.trim())
+        }
+    }
+    out
+}
+
+priv fn flush_mc(
+    mut items: Vec<ParsedMc>,
+    mut seen_nums: Set<u64>,
+    num: u64,
+    section: str,
+    stem: str,
+    opts: Vec<hemodoc.structured.types.ChoiceOption>,
+    opt_key: str,
+    opt_text: str,
+    ranges: Vec<StimulusRange>
+) {
+    if num == 0 {
+        return
+    }
+    let final_opts = opts.clone()
+    if !opt_key.is_empty() {
+        final_opts.push(hemodoc.structured.types.ChoiceOption {
+            key: opt_key.clone()
+            text: opt_text.trim().clone()
+        })
+    }
+    if seen_nums.contains(num) {
+        return
+    }
+    seen_nums.insert(num)
+    items.push(ParsedMc {
+        number: num
+        section: section.clone()
+        stimulus: find_stimulus_for(ranges, num)
+        stem: stem.trim().clone()
+        options: final_opts
+    })
+}
+
+priv fn last_option_key(option_keys: Vec<str>) -> str {
+    if option_keys.is_empty() {
+        ""
+    } else {
+        option_keys[option_keys.len() - 1].clone()
+    }
+}
+
+priv fn absorb_inline_options(
+    mut opts: Vec<hemodoc.structured.types.ChoiceOption>,
+    mut key: str,
+    mut text: str,
+    line: str,
+    option_keys: Vec<str>
+) {
+    let remaining: str = line.clone()
+    for _i in 0..option_keys.len() {
+        let next_count = opts.len() + 1
+        let nk = expected_key(option_keys, next_count)
+        if nk.is_empty() {
+            hemodoc.structured.util.append_wrapped_line(mut text, remaining)
+            return
+        }
+        if find_inline_option_marker(remaining, key_byte(nk)) is .Some(pos) {
+            hemodoc.structured.util.append_wrapped_line(mut text, remaining[0..pos].trim())
+            opts.push(hemodoc.structured.types.ChoiceOption {
+                key: key.clone()
+                text: text.trim().clone()
+            })
+            key = nk
+            text = ""
+            let after_idx = pos + 3
+            remaining = if after_idx < remaining.len() { remaining[after_idx..remaining.len()].trim() } else { "" }
+        } else {
+            hemodoc.structured.util.append_wrapped_line(mut text, remaining)
+            return
+        }
+    }
+    hemodoc.structured.util.append_wrapped_line(mut text, remaining)
+}
+
+priv fn parse_items(text: str, cfg: hemodoc.structured.types.ParseConfig) -> Vec<ParsedMc> {
+    let items: Vec<ParsedMc> = []
+    let seen_nums: Set<u64> = Set.new()
+    let ranges: Vec<StimulusRange> = []
+    let normalized = hemodoc.structured.util.normalize_line_ref_glyph(hemodoc.structured.util.strip_ff_and_cr(text))
+    let lines = normalized.lines()
+    let option_keys = cfg.option_keys
+    let last_key = last_option_key(option_keys)
+
+    let current_section: str = ""
+    let active_num: u64 = 0
+    let active_sec: str = ""
+    let active_stem: str = ""
+    let active_opts: Vec<hemodoc.structured.types.ChoiceOption> = []
+    let active_opt_key: str = ""
+    let active_opt_text: str = ""
+    let capturing_stim = false
+    let stim_start: u64 = 0
+    let stim_end: u64 = 0
+    let stim_text: str = ""
+
+    for i in 0..lines.len() {
+        let raw = lines[i].trim()
+        if raw.is_empty() {
+            continue
+        }
+        if is_noise(raw, cfg) {
+            continue
+        }
+        if capturing_stim && hemodoc.structured.util.is_pure_digits(raw) && raw.len() <= 2 {
+            continue
+        }
+        if detect_section(raw, cfg) is .Some(sec) {
+            if capturing_stim {
+                ranges.push(StimulusRange { start_q: stim_start, end_q: stim_end, text: stim_text })
+                capturing_stim = false
+                stim_text = ""
+            }
+            flush_mc(mut items, mut seen_nums, active_num, active_sec, active_stem, active_opts, active_opt_key, active_opt_text, ranges)
+            active_num = 0
+            active_stem = ""
+            active_opts = []
+            active_opt_key = ""
+            active_opt_text = ""
+            current_section = sec
+            continue
+        }
+        if detect_stimulus_range(raw, cfg.max_item_number) is .Some((lo, hi)) {
+            if capturing_stim {
+                ranges.push(StimulusRange { start_q: stim_start, end_q: stim_end, text: stim_text })
+            }
+            flush_mc(mut items, mut seen_nums, active_num, active_sec, active_stem, active_opts, active_opt_key, active_opt_text, ranges)
+            active_num = 0
+            active_stem = ""
+            active_opts = []
+            active_opt_key = ""
+            active_opt_text = ""
+            capturing_stim = true
+            stim_start = lo
+            stim_end = hi
+            stim_text = raw.clone()
+            continue
+        }
+        if match_question_start(raw, cfg) is .Some((num, rest)) {
+            let replacing_bare = active_num > 0 && active_opts.is_empty() && active_opt_key.is_empty() && is_only_digits_and_spaces(active_stem)
+            let can_start = !seen_nums.contains(num) && (active_num == 0 || fold(active_opt_key) == fold(last_key) || !rest.is_empty() || replacing_bare)
+            if active_num > 0 && active_opts.is_empty() && active_opt_key.is_empty() && rest.is_empty() && !replacing_bare {
+                can_start = false
+            }
+            if active_num > 0 && fold(active_opt_key) != fold(last_key) && rest.is_empty() && !replacing_bare {
+                can_start = false
+            }
+            if can_start {
+                if capturing_stim {
+                    ranges.push(StimulusRange { start_q: stim_start, end_q: stim_end, text: stim_text })
+                    capturing_stim = false
+                    stim_text = ""
+                }
+                flush_mc(mut items, mut seen_nums, active_num, active_sec, active_stem, active_opts, active_opt_key, active_opt_text, ranges)
+                active_num = num
+                active_sec = current_section.clone()
+                active_stem = rest
+                active_opts = []
+                active_opt_key = ""
+                active_opt_text = ""
+                continue
+            }
+        }
+        if active_num > 0 {
+            if match_option_start(raw, option_keys) is .Some((key, rest)) {
+                let cur_count = active_opts.len() + (if active_opt_key.is_empty() { 0 } else { 1 })
+                if is_valid_next(option_keys, cur_count, key) {
+                    if !active_opt_key.is_empty() {
+                        active_opts.push(hemodoc.structured.types.ChoiceOption {
+                            key: active_opt_key.clone()
+                            text: active_opt_text.trim().clone()
+                        })
+                    }
+                    active_opt_key = key
+                    active_opt_text = ""
+                    absorb_inline_options(mut active_opts, mut active_opt_key, mut active_opt_text, rest, option_keys)
+                    continue
+                }
+            }
+            if !active_opt_key.is_empty() {
+                let next_count = active_opts.len() + 1
+                let nk = expected_key(option_keys, next_count)
+                if !nk.is_empty() && find_inline_option_marker(raw, key_byte(nk)) is .Some(pos) {
+                    hemodoc.structured.util.append_wrapped_line(mut active_opt_text, raw[0..pos].trim())
+                    active_opts.push(hemodoc.structured.types.ChoiceOption {
+                        key: active_opt_key.clone()
+                        text: active_opt_text.trim().clone()
+                    })
+                    active_opt_key = nk
+                    active_opt_text = ""
+                    let after_idx = pos + 3
+                    let rem = if after_idx < raw.len() { raw[after_idx..raw.len()].trim() } else { "" }
+                    absorb_inline_options(mut active_opts, mut active_opt_key, mut active_opt_text, rem, option_keys)
+                    continue
+                }
+                hemodoc.structured.util.append_wrapped_line(mut active_opt_text, raw)
+            } else {
+                hemodoc.structured.util.append_wrapped_line(mut active_stem, raw)
+            }
+        } else if capturing_stim {
+            hemodoc.structured.util.append_wrapped_line(mut stim_text, raw)
+        }
+    }
+
+    if capturing_stim {
+        ranges.push(StimulusRange { start_q: stim_start, end_q: stim_end, text: stim_text })
+    }
+    flush_mc(mut items, mut seen_nums, active_num, active_sec, active_stem, active_opts, active_opt_key, active_opt_text, ranges)
+    sort_items(items)
+}
+
+priv fn sort_items(items: Vec<ParsedMc>) -> Vec<ParsedMc> {
+    let by_num: Map<u64, ParsedMc> = Map.new()
+    let keys: Vec<u64> = []
+    for i in 0..items.len() {
+        let it = items[i]
+        if !by_num.contains(it.number) {
+            by_num.insert(it.number, it.clone())
+            keys.push(it.number)
+        }
+    }
+    keys.sort()
+    let out: Vec<ParsedMc> = []
+    for i in 0..keys.len() {
+        if by_num.lookup(keys[i]) is .Some(it) {
+            out.push(it)
+        }
+    }
+    out
+}
+
+priv fn is_void_answer(ans: str, cfg: hemodoc.structured.types.ParseConfig) -> bool {
+    if ans.trim().is_empty() {
+        return false
+    }
+    hemodoc.structured.util.vec_contains_upper(cfg.void_tokens, ans)
+}
+
+priv fn lookup_answer(
+    num: u64,
+    key: Option<hemodoc.structured.types.AnswerKey>,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> (str, bool, Option<str>) {
+    let .Some(k) = key else { return ("", false, .None) }
+    if k.answers.lookup(num) is .Some(ans) {
+        (ans.clone(), is_void_answer(ans, cfg), .None)
+    } else {
+        ("", false, .Some("item $num: missing answer in key"))
+    }
+}
+
+priv fn assemble(
+    items: Vec<ParsedMc>,
+    key: Option<hemodoc.structured.types.AnswerKey>,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> hemodoc.structured.types.Assessment {
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+    if key is .Some(k) {
+        for i in 0..k.warnings.len() {
+            warnings.push(k.warnings[i].clone())
+        }
+        for i in 0..k.errors.len() {
+            errors.push(k.errors[i].clone())
+        }
+    }
+
+    let prefix = if cfg.id_prefix.trim().is_empty() { "assessment" } else { cfg.id_prefix.clone() }
+    let want_opts = cfg.option_keys.len()
+    let structured: Vec<hemodoc.structured.types.StructuredItem> = []
+    let seen: Set<u64> = Set.new()
+
+    for i in 0..items.len() {
+        let it = items[i]
+        seen.insert(it.number)
+        if want_opts > 0 && it.options.len() != want_opts {
+            warnings.push("item ${it.number}: expected ${want_opts} options, got ${it.options.len()}")
+        }
+        let (ans, is_void, miss) = lookup_answer(it.number, key, cfg)
+        if miss is .Some(msg) {
+            warnings.push(msg)
+        }
+        structured.push(hemodoc.structured.types.StructuredItem {
+            id: hemodoc.structured.types.make_item_id(prefix, it.number)
+            number: it.number
+            section: it.section.clone()
+            stimulus: it.stimulus.clone()
+            prompt: it.stem.clone()
+            format: hemodoc.structured.types.ItemFormat.MultipleChoice
+            options: it.options.clone()
+            answer: ans
+            is_void
+            category: ""
+            subcategory: ""
+            tags: []
+        })
+    }
+
+    if key is .Some(k) {
+        let g_keys = k.answers.keys_view()
+        for i in 0..g_keys.len() {
+            let kn = g_keys[i]
+            if !seen.contains(kn) {
+                warnings.push("answer key has item $kn missing from parsed booklet")
+            }
+        }
+    }
+
+    hemodoc.structured.types.Assessment {
+        id: hemodoc.structured.util.slugify(prefix, 120)
+        title: prefix.clone()
+        metadata: Map.new()
+        items: structured
+        warnings
+        errors
+    }
+}
+
+/// Parses a single multiple-choice booklet, optionally pairing answers from `key`.
+pub fn parse_multiple_choice(
+    text: str,
+    key: Option<hemodoc.structured.types.AnswerKey>,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> hemodoc.structured.types.Assessment {
+    assemble(parse_items(text, cfg), key, cfg)
+}
+
+priv fn shift_key(key: hemodoc.structured.types.AnswerKey, offset: u64) -> hemodoc.structured.types.AnswerKey {
+    let answers: Map<u64, str> = Map.new()
+    let ks = key.answers.keys_view()
+    for i in 0..ks.len() {
+        let k = ks[i]
+        if key.answers.lookup(k) is .Some(v) {
+            answers.insert(k + offset, v)
+        }
+    }
+    hemodoc.structured.types.AnswerKey {
+        answers
+        matched_section: key.matched_section.clone()
+        warnings: key.warnings.clone()
+        errors: key.errors.clone()
+    }
+}
+
+/// Parses a split booklet, shifting part 2 item numbers by `offset`.
+pub fn parse_multiple_choice_split(
+    part1_text: str,
+    key1: Option<hemodoc.structured.types.AnswerKey>,
+    part2_text: str,
+    key2: Option<hemodoc.structured.types.AnswerKey>,
+    offset: u64,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> hemodoc.structured.types.Assessment {
+    let a = parse_items(part1_text, cfg)
+    let b_raw = parse_items(part2_text, cfg)
+    let b: Vec<ParsedMc> = []
+    for i in 0..b_raw.len() {
+        let it = b_raw[i]
+        b.push(ParsedMc {
+            number: it.number + offset
+            section: it.section.clone()
+            stimulus: it.stimulus.clone()
+            stem: it.stem.clone()
+            options: it.options.clone()
+        })
+    }
+    let merged_items: Vec<ParsedMc> = []
+    for i in 0..a.len() {
+        merged_items.push(a[i].clone())
+    }
+    for i in 0..b.len() {
+        merged_items.push(b[i].clone())
+    }
+
+    let merged_key: Option<hemodoc.structured.types.AnswerKey> = match (key1, key2) {
+        (.Some(k1), .Some(k2)) => .Some(hemodoc.structured.answer_key.merge_answer_keys(k1, shift_key(k2, offset)))
+        (.Some(k1), .None) => .Some(k1.clone())
+        (.None, .Some(k2)) => .Some(shift_key(k2, offset))
+        (.None, .None) => .None
+    }
+    assemble(sort_items(merged_items), merged_key, cfg)
+}

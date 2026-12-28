@@ -1,0 +1,489 @@
+/// Domain-agnostic tests for structured document parsing.
+namespace hemodoc.structured.structured_tests
+
+priv fn sample_item(
+    id: str,
+    number: u64,
+    prompt: str,
+    format: hemodoc.structured.types.ItemFormat,
+    options: Vec<hemodoc.structured.types.ChoiceOption>,
+    answer: str,
+    is_void: bool
+) -> hemodoc.structured.types.StructuredItem {
+    hemodoc.structured.types.StructuredItem {
+        id: id.clone()
+        number
+        section: ""
+        stimulus: ""
+        prompt: prompt.clone()
+        format
+        options: options.clone()
+        answer: answer.clone()
+        is_void
+        category: ""
+        subcategory: ""
+        tags: []
+    }
+}
+
+priv fn tf_opts() -> Vec<hemodoc.structured.types.ChoiceOption> {
+    [
+        hemodoc.structured.types.ChoiceOption { key: "T", text: "True" }
+        hemodoc.structured.types.ChoiceOption { key: "F", text: "False" }
+    ]
+}
+
+priv fn mc5_opts() -> Vec<hemodoc.structured.types.ChoiceOption> {
+    [
+        hemodoc.structured.types.ChoiceOption { key: "A", text: "alpha" }
+        hemodoc.structured.types.ChoiceOption { key: "B", text: "beta" }
+        hemodoc.structured.types.ChoiceOption { key: "C", text: "gamma" }
+        hemodoc.structured.types.ChoiceOption { key: "D", text: "delta" }
+        hemodoc.structured.types.ChoiceOption { key: "E", text: "epsilon" }
+    ]
+}
+
+priv fn empty_assessment(items: Vec<hemodoc.structured.types.StructuredItem>) -> hemodoc.structured.types.Assessment {
+    hemodoc.structured.types.Assessment {
+        id: "sample-quiz"
+        title: "Sample Quiz"
+        metadata: Map.new()
+        items: items.clone()
+        warnings: []
+        errors: []
+    }
+}
+
+priv layer KeywordFixture: hemodoc.structured.classifier.ItemClassifier {
+    fn classify(item: hemodoc.structured.types.StructuredItem) -> hemodoc.structured.types.Classification {
+        let fixture_rules: Vec<hemodoc.structured.types.KeywordRule> = [
+            hemodoc.structured.types.KeywordRule {
+                category: "Math"
+                subcategory: "Algebra"
+                keywords: ["polinomio"]
+                tags: ["math"]
+                weight: 1
+            }
+        ]
+        hemodoc.structured.classifier.classify_with_keyword_rules(item, fixture_rules, "General")
+    }
+}
+
+priv fn tf_tokens() -> Vec<str> { ["T", "F"] }
+priv fn mc_tokens() -> Vec<str> { ["A", "B", "C", "D", "E"] }
+priv fn void_en() -> Vec<str> { ["VOID", "X", "*"] }
+priv fn pt_tokens() -> Vec<str> { ["C", "E"] }
+
+test "util: fold, slug, digits, punct, glyph, and vec_contains_upper" {
+    assert hemodoc.structured.util.fold_upper_ascii("ação") == "ACAO"
+    assert hemodoc.structured.util.slugify("Sample Quiz — Alpha!", 120) == "sample-quiz-alpha"
+    let long_in = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbb-ccc"
+    let slug = hemodoc.structured.util.slugify(long_in, 120)
+    assert slug.len() <= 120
+    assert slug.byte(slug.len() - 1) != '-'
+    assert hemodoc.structured.util.split_ws("a  b\tc").len() == 3
+    assert hemodoc.structured.util.is_pure_digits("12")
+    assert !hemodoc.structured.util.is_pure_digits("12a")
+    assert hemodoc.structured.util.parse_positive_int("7", 500) is .Some(n) && n == 7
+    assert hemodoc.structured.util.parse_positive_int("0", 500) is .None
+    assert hemodoc.structured.util.parse_positive_int("501", 500) is .None
+    assert hemodoc.structured.util.strip_punct("(A)") == "A"
+    assert hemodoc.structured.util.char_count("ação") == 4
+    assert hemodoc.structured.util.vec_contains_upper(["True", "False"], "TRUE")
+    assert !hemodoc.structured.util.vec_contains_upper(["True"], "VOID")
+    let dirty: str = "("
+    std.text.push_scalar(mut dirty, 0xFFFD)
+    dirty.push(". 5) extra ")
+    std.text.push_scalar(mut dirty, 0xFFFD)
+    let cleaned = hemodoc.structured.util.normalize_line_ref_glyph(dirty)
+    let ell: str = "("
+    std.text.push_scalar(mut ell, 0x2113)
+    ell.push(".")
+    assert cleaned.contains(ell)
+    let leftover: u64 = 0
+    for c in cleaned.chars() {
+        if c == 0xFFFD {
+            leftover += 1
+        }
+    }
+    assert leftover == 1
+    let stripped = hemodoc.structured.util.strip_ff_and_cr("a\u{000C}b\rc")
+    assert stripped == "abc"
+}
+
+test "types: make_item_id pads and slug-caps" {
+    assert hemodoc.structured.types.make_item_id("quiz", 1) == "quiz-001"
+    assert hemodoc.structured.types.make_item_id("quiz", 42) == "quiz-042"
+    assert hemodoc.structured.types.make_item_id("quiz", 100) == "quiz-100"
+    assert hemodoc.structured.types.make_item_id("Sample Quiz", 7) == "sample-quiz-007"
+    assert hemodoc.structured.types.format_name(hemodoc.structured.types.ItemFormat.TrueFalse) == "true_false"
+    assert hemodoc.structured.types.format_name(hemodoc.structured.types.ItemFormat.MultipleChoice) == "multiple_choice"
+    assert hemodoc.structured.types.format_name(hemodoc.structured.types.ItemFormat.FreeText) == "free_text"
+    let cfg = hemodoc.structured.types.default_tf_config("Alpha")
+    assert cfg.true_key == "T" && cfg.false_key == "F" && cfg.max_item_number == 500
+    let pt = hemodoc.structured.types.portuguese_tf_config("Beta")
+    assert pt.true_key == "C" && pt.true_label == "Certo" && pt.false_key == "E"
+    let mc = hemodoc.structured.types.default_mc_config("Quiz")
+    assert mc.option_keys.len() == 5
+    let empty = hemodoc.structured.types.empty_answer_key()
+    assert empty.answers.len() == 0
+}
+
+test "types: validate_assessment accepts a valid quiz and rejects duplicates, bad answers, void mismatch, missing options" {
+    let good = empty_assessment([
+        sample_item("sample-quiz-001", 1, "The sky is blue.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+        sample_item("sample-quiz-002", 2, "Pick one.", hemodoc.structured.types.ItemFormat.MultipleChoice, mc5_opts(), "B", false)
+        sample_item("sample-quiz-003", 3, "Voided.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "VOID", true)
+    ])
+    assert hemodoc.structured.types.validate_assessment(good).is_empty()
+
+    let dup = empty_assessment([
+        sample_item("same-id", 1, "One", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+        sample_item("same-id", 2, "Two", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "F", false)
+    ])
+    assert !hemodoc.structured.types.validate_assessment(dup).is_empty()
+
+    let dup_n = empty_assessment([
+        sample_item("a-001", 1, "One", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+        sample_item("a-002", 1, "Two", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "F", false)
+    ])
+    assert !hemodoc.structured.types.validate_assessment(dup_n).is_empty()
+
+    let bad_ans = empty_assessment([
+        sample_item("a-001", 1, "One", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "Z", false)
+    ])
+    assert !hemodoc.structured.types.validate_assessment(bad_ans).is_empty()
+
+    let bad_void = empty_assessment([
+        sample_item("a-001", 1, "One", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", true)
+    ])
+    assert !hemodoc.structured.types.validate_assessment(bad_void).is_empty()
+
+    let missing_opts = empty_assessment([
+        sample_item("a-001", 1, "Pick", hemodoc.structured.types.ItemFormat.MultipleChoice, [], "A", false)
+    ])
+    assert !hemodoc.structured.types.validate_assessment(missing_opts).is_empty()
+
+    let empty_id = hemodoc.structured.types.Assessment {
+        id: ""
+        title: "Sample"
+        metadata: Map.new()
+        items: []
+        warnings: []
+        errors: []
+    }
+    assert !hemodoc.structured.types.validate_assessment(empty_id).is_empty()
+}
+
+test "classifier: Noop default leaves fields empty" {
+    provide { hemodoc.structured.classifier.ItemClassifier.Noop } {
+        let item = sample_item("q-001", 1, "A river can flood.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+        item.section = "Section A"
+        let a = empty_assessment([item])
+        let out = hemodoc.structured.classifier.classify_assessment(a)
+        assert out.items[0].category == ""
+        assert out.items[0].subcategory == ""
+        assert out.items[0].tags.is_empty()
+    }
+}
+
+test "classifier: KeywordRules is accent-insensitive, weighted, and falls back" {
+    let rules: Vec<hemodoc.structured.types.KeywordRule> = [
+        hemodoc.structured.types.KeywordRule {
+            category: "Language"
+            subcategory: "Grammar"
+            keywords: ["crase", "concordancia"]
+            tags: ["lang"]
+            weight: 2
+        }
+        hemodoc.structured.types.KeywordRule {
+            category: "Math"
+            subcategory: "Algebra"
+            keywords: ["polinomio", "raiz"]
+            tags: ["math"]
+            weight: 3
+        }
+    ]
+    let math_item = sample_item("q-001", 1, "O polinômio tem uma raiz real.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+    math_item.section = "Section A"
+    let lang_item = sample_item("q-002", 2, "A crase está correta.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "F", false)
+    let both = sample_item("q-003", 3, "A crase e o polinômio.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+    let none = sample_item("q-004", 4, "A coin has two sides.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+    let c0 = hemodoc.structured.classifier.classify_with_keyword_rules(math_item, rules, "General")
+    let c1 = hemodoc.structured.classifier.classify_with_keyword_rules(lang_item, rules, "General")
+    let c2 = hemodoc.structured.classifier.classify_with_keyword_rules(both, rules, "General")
+    let c3 = hemodoc.structured.classifier.classify_with_keyword_rules(none, rules, "General")
+    assert c0.category == "Math"
+    assert c0.subcategory == "Algebra"
+    assert c0.tags.len() == 1 && c0.tags[0] == "math"
+    assert c1.category == "Language"
+    assert c2.category == "Math"
+    assert c3.category == "General"
+    assert c3.subcategory == ""
+    assert c3.tags.is_empty()
+}
+
+test "classifier: classify_assessment applies a keyword layer" {
+    provide { KeywordFixture } {
+        let item = sample_item("q-001", 1, "O polinômio.", hemodoc.structured.types.ItemFormat.TrueFalse, tf_opts(), "T", false)
+        let out = hemodoc.structured.classifier.classify_assessment(empty_assessment([item]))
+        assert out.items[0].category == "Math"
+    }
+}
+
+test "answer_key: PairedRows English and Portuguese labels plus void tokens" {
+    let en = "Item 1 2 3 4 5\nKey T F X T F\n"
+    let r_en = hemodoc.structured.answer_key.parse_answer_key(
+        en,
+        hemodoc.structured.answer_key.KeyLayout.PairedRows,
+        "",
+        tf_tokens(),
+        void_en()
+    )
+    assert r_en.errors.is_empty()
+    assert (r_en.answers.lookup(1) ?? "") == "T"
+    assert (r_en.answers.lookup(2) ?? "") == "F"
+    assert (r_en.answers.lookup(3) ?? "") == "VOID"
+    assert (r_en.answers.lookup(5) ?? "") == "F"
+
+    let pt = "Item 1 2 3\nKey C E X\n"
+    let r_pt = hemodoc.structured.answer_key.parse_answer_key(
+        pt,
+        hemodoc.structured.answer_key.KeyLayout.PairedRows,
+        "",
+        pt_tokens(),
+        ["ANULADA", "X", "*"]
+    )
+    assert r_pt.errors.is_empty()
+    assert (r_pt.answers.lookup(1) ?? "") == "C"
+    assert (r_pt.answers.lookup(2) ?? "") == "E"
+    assert (r_pt.answers.lookup(3) ?? "") == "ANULADA"
+
+    let inline = "1 T 2-F 3: X\n"
+    let r_in = hemodoc.structured.answer_key.parse_answer_key(
+        inline,
+        hemodoc.structured.answer_key.KeyLayout.PairedRows,
+        "",
+        tf_tokens(),
+        void_en()
+    )
+    assert (r_in.answers.lookup(1) ?? "") == "T"
+    assert (r_in.answers.lookup(2) ?? "") == "F"
+    assert (r_in.answers.lookup(3) ?? "") == "VOID"
+}
+
+test "answer_key: BookletGrid selector switching" {
+    let txt = "Type 1\nItem 1 2 3\nKey A B C\nType 2\nItem 1 2 3\nKey D E A\n"
+    let r1 = hemodoc.structured.answer_key.parse_answer_key(
+        txt,
+        hemodoc.structured.answer_key.KeyLayout.BookletGrid,
+        "Type 1",
+        mc_tokens(),
+        void_en()
+    )
+    assert r1.errors.is_empty()
+    assert (r1.answers.lookup(1) ?? "") == "A"
+    assert (r1.answers.lookup(3) ?? "") == "C"
+    assert hemodoc.structured.util.folded_contains(r1.matched_section, "Type 1")
+
+    let r2 = hemodoc.structured.answer_key.parse_answer_key(
+        txt,
+        hemodoc.structured.answer_key.KeyLayout.BookletGrid,
+        "Type 2",
+        mc_tokens(),
+        void_en()
+    )
+    assert r2.errors.is_empty()
+    assert (r2.answers.lookup(1) ?? "") == "D"
+    assert (r2.answers.lookup(2) ?? "") == "E"
+}
+
+test "answer_key: TwoColumn, MultiColumn, Auto, and merge duplicate warning" {
+    let two = "1-A 2-B\n3-C 4-D\n"
+    let r_two = hemodoc.structured.answer_key.parse_answer_key(
+        two,
+        hemodoc.structured.answer_key.KeyLayout.TwoColumn,
+        "",
+        mc_tokens(),
+        void_en()
+    )
+    assert r_two.errors.is_empty()
+    assert (r_two.answers.lookup(1) ?? "") == "A"
+    assert (r_two.answers.lookup(4) ?? "") == "D"
+
+    let multi = "BOOKLET 1 BOOKLET 2 BOOKLET 3\n1 A B C\n2 D E *\n"
+    let r_m = hemodoc.structured.answer_key.parse_answer_key(
+        multi,
+        hemodoc.structured.answer_key.KeyLayout.MultiColumn,
+        "Booklet 2",
+        mc_tokens(),
+        void_en()
+    )
+    assert r_m.errors.is_empty()
+    assert (r_m.answers.lookup(1) ?? "") == "B"
+    assert (r_m.answers.lookup(2) ?? "") == "E"
+
+    let r_auto = hemodoc.structured.answer_key.parse_answer_key(
+        multi,
+        hemodoc.structured.answer_key.KeyLayout.Auto,
+        "Booklet 3",
+        mc_tokens(),
+        void_en()
+    )
+    assert (r_auto.answers.lookup(1) ?? "") == "C"
+    assert (r_auto.answers.lookup(2) ?? "") == "VOID"
+
+    let a = hemodoc.structured.answer_key.parse_answer_key(
+        "Item 1 2\nKey T F\n",
+        hemodoc.structured.answer_key.KeyLayout.PairedRows,
+        "",
+        tf_tokens(),
+        void_en()
+    )
+    let b = hemodoc.structured.answer_key.parse_answer_key(
+        "Item 2 3\nKey X T\n",
+        hemodoc.structured.answer_key.KeyLayout.PairedRows,
+        "",
+        tf_tokens(),
+        void_en()
+    )
+    let merged = hemodoc.structured.answer_key.merge_answer_keys(a, b)
+    assert (merged.answers.lookup(1) ?? "") == "T"
+    assert (merged.answers.lookup(2) ?? "") == "VOID"
+    assert (merged.answers.lookup(3) ?? "") == "T"
+    let saw_dup = false
+    for i in 0..merged.warnings.len() {
+        if merged.warnings[i].contains("duplicate") {
+            saw_dup = true
+        }
+    }
+    assert saw_dup
+}
+
+test "true_false: single booklet with stimulus, noise, margin digits, and void items" {
+    let txt = "DRAFT\nPAGE 1\nSECTION A\nText I\nThe river floods every spring.\nJudge the items below.\n1 The river can flood in spring.\n2 Winter is the only wet season.\nRASCUNHO\n12\n3 This valley is always dry.\nItem 4 This statement was withdrawn.\n"
+    let key = hemodoc.structured.answer_key.parse_answer_key(
+        "Item 1 2 3 4\nKey T F F X\n",
+        hemodoc.structured.answer_key.KeyLayout.PairedRows,
+        "",
+        tf_tokens(),
+        void_en()
+    )
+    let cfg = hemodoc.structured.types.default_tf_config("Sample Quiz")
+    let a = hemodoc.structured.true_false.parse_true_false(txt, .Some(key), cfg)
+    assert a.errors.is_empty()
+    assert a.items.len() == 4
+    assert a.items[0].number == 1
+    assert a.items[0].section == "SECTION A"
+    assert a.items[0].stimulus.contains("The river floods")
+    assert a.items[0].prompt.contains("river can flood")
+    assert a.items[0].answer == "T"
+    assert !a.items[0].is_void
+    assert a.items[0].options.len() == 2
+    assert a.items[0].options[0].key == "T"
+    assert a.items[1].answer == "F"
+    assert a.items[3].number == 4
+    assert a.items[3].answer == "VOID"
+    assert a.items[3].is_void
+}
+
+test "true_false: split booklet merge and portuguese_tf_config" {
+    let p1 = "SECTION A\nTexto I\nO rio transborda na primavera.\nJulgue os itens.\n1 O rio pode transbordar.\n2 O inverno e a unica estacao umida.\n"
+    let p2 = "SECTION B\n3 O vale e sempre seco.\n"
+    let key = hemodoc.structured.answer_key.parse_answer_key(
+        "Item 1 2 3\nKey C E C\n",
+        hemodoc.structured.answer_key.KeyLayout.PairedRows,
+        "",
+        pt_tokens(),
+        ["VOID", "X", "*"]
+    )
+    let cfg = hemodoc.structured.types.portuguese_tf_config("Beta Quiz")
+    let a = hemodoc.structured.true_false.parse_true_false_split(p1, p2, .Some(key), cfg)
+    assert a.items.len() == 3
+    assert a.items[0].options[0].key == "C"
+    assert a.items[0].options[0].text == "Certo"
+    assert a.items[0].options[1].key == "E"
+    assert a.items[0].answer == "C"
+    assert a.items[2].number == 3
+    assert a.items[2].section == "SECTION B"
+}
+
+test "multiple_choice: parses a lone five-option item" {
+    let txt = "1. The coin:\n(A) has three sides.\n(B) has two sides.\n(C) is a cube.\n(D) is a sphere.\n(E) has no sides.\n"
+    let cfg = hemodoc.structured.types.default_mc_config("Sample Quiz")
+    let a = hemodoc.structured.multiple_choice.parse_multiple_choice(txt, .None, cfg)
+    assert a.items.len() == 1
+}
+
+test "multiple_choice: five options with (A) and A) styles and stimulus range" {
+    let txt = "SCRATCH\nSECTION A\nThe next questions 1 to 2 refer to the passage.\nA coin has two sides.\n1. The coin:\n(A) has three sides.\n(B) has two sides.\n(C) is a cube.\n(D) is a sphere.\n(E) has no sides.\nSECTION B\n2)\nAbout geometry, pick one:\nA) A square has three sides.\nB) A triangle has three sides.\nC) A line has three sides.\nD) A point has three sides.\nE) A circle has three sides.\n"
+    let key = hemodoc.structured.answer_key.parse_answer_key(
+        "1-B 2-B\n",
+        hemodoc.structured.answer_key.KeyLayout.TwoColumn,
+        "",
+        mc_tokens(),
+        void_en()
+    )
+    let cfg = hemodoc.structured.types.default_mc_config("Sample Quiz")
+    let a = hemodoc.structured.multiple_choice.parse_multiple_choice(txt, .Some(key), cfg)
+    assert a.items.len() == 2
+    assert a.items[0].options.len() == 5
+    assert a.items[0].options[0].text == "has three sides."
+    assert a.items[0].stimulus.contains("coin has two sides")
+    assert a.items[0].answer == "B"
+    assert a.items[0].section == "SECTION A"
+    assert a.items[1].options[0].key == "A"
+    assert a.items[1].answer == "B"
+    assert a.items[1].stimulus.contains("coin has two sides")
+}
+
+test "multiple_choice: four-option custom config" {
+    let four_txt = "1. Pick:\n(A) one\n(B) two\n(C) three\n(D) four\n"
+    let four_cfg = hemodoc.structured.types.default_mc_config("Quiz")
+    four_cfg.option_keys = ["A", "B", "C", "D"]
+    let four_key = hemodoc.structured.answer_key.parse_answer_key(
+        "1-C\n",
+        hemodoc.structured.answer_key.KeyLayout.TwoColumn,
+        "",
+        ["A", "B", "C", "D"],
+        void_en()
+    )
+    let four = hemodoc.structured.multiple_choice.parse_multiple_choice(four_txt, .Some(four_key), four_cfg)
+    assert four.items.len() == 1
+    assert four.items[0].options.len() == 4
+    assert four.items[0].answer == "C"
+}
+
+test "multiple_choice: split booklet with offset" {
+    let cfg = hemodoc.structured.types.default_mc_config("Sample Quiz")
+    let part1 = "1. Morning item:\n(A) a\n(B) b\n(C) c\n(D) d\n(E) e\n"
+    let part2 = "1. Afternoon item:\n(A) f\n(B) g\n(C) h\n(D) i\n(E) j\n"
+    let k1 = hemodoc.structured.answer_key.parse_answer_key("1-A\n", hemodoc.structured.answer_key.KeyLayout.TwoColumn, "", mc_tokens(), void_en())
+    let k2 = hemodoc.structured.answer_key.parse_answer_key("1-E\n", hemodoc.structured.answer_key.KeyLayout.TwoColumn, "", mc_tokens(), void_en())
+    let split = hemodoc.structured.multiple_choice.parse_multiple_choice_split(part1, .Some(k1), part2, .Some(k2), 10, cfg)
+    assert split.items.len() == 2
+    assert split.items[0].number == 1
+    assert split.items[0].answer == "A"
+    assert split.items[1].number == 11
+    assert split.items[1].answer == "E"
+}
+
+test "multiple_choice: normalizes script-ell line-ref glyph" {
+    let cfg = hemodoc.structured.types.default_mc_config("Sample Quiz")
+    let glyph: str = "1\nSee line ("
+    std.text.push_scalar(mut glyph, 0xFFFD)
+    glyph.push(". 5).\n(A) alpha\n(B) beta\n(C) gamma\n(D) delta\n(E) epsilon\n")
+    let g = hemodoc.structured.multiple_choice.parse_multiple_choice(glyph, .None, cfg)
+    assert g.items.len() == 1
+    let ell: str = "("
+    std.text.push_scalar(mut ell, 0x2113)
+    ell.push(".")
+    assert g.items[0].prompt.contains(ell)
+    let still_fffd = false
+    for c in g.items[0].prompt.chars() {
+        if c == 0xFFFD {
+            still_fffd = true
+        }
+    }
+    assert !still_fffd
+}
