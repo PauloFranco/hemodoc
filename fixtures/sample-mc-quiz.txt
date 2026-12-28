@@ -1,0 +1,36 @@
+Sample Assessment
+FUNDAMENTALS
+Questions 1 to 2 refer to the following note.
+A café in São Paulo published a short résumé of its annual research summary on reading habits.
+1. The note is about:
+(A) a restaurant that
+    operates only in Lisbon.
+(B) a café in São Paulo.
+(C) a shipping terminal.
+(D) a weather station.
+(E) a music archive.
+2. Which statement follows from the note?
+(A) The résumé was
+    written in Latin only.
+(B) The café published a short summary.
+(C) The café closed in 2026.
+(D) The note lists exam scores.
+(E) The note is a legal statute.
+APPLICATIONS
+3. Which option is a transport-layer protocol?
+(A) HTML
+    markup only.
+(B) JPEG
+    image encoding.
+(C) UDP
+    datagram service.
+(D) CSV
+    tabular text.
+(E) PNG
+    lossless image format.
+4. A true/false item that was withdrawn is recorded as:
+(A) SKIP
+(B) VOID
+(C) TODO
+(D) NULL
+(E) NONE

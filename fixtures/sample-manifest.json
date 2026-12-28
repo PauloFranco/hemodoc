@@ -1,0 +1,51 @@
+{
+  "$schema": "../schemas/manifest.schema.json",
+  "version": "0.1.0",
+  "jobs": [
+    {
+      "id": "sample-report",
+      "title": "Annual Research Summary",
+      "profile": "document",
+      "inputUrl": "https://example.org/docs/report-2026.pdf",
+      "localInput": "sample-report.txt",
+      "manualDownload": false,
+      "metadata": {
+        "subject": "Science",
+        "year": "2026"
+      }
+    },
+    {
+      "id": "sample-tf",
+      "title": "Sample Assessment",
+      "profile": "true_false",
+      "inputUrl": "https://example.org/docs/sample-tf-quiz.pdf",
+      "localInput": "sample-tf-quiz.txt",
+      "answerKeyUrl": "https://example.org/docs/sample-tf-key.pdf",
+      "localAnswerKey": "sample-tf-key.txt",
+      "metadata": {
+        "subject": "History"
+      }
+    },
+    {
+      "id": "sample-mc",
+      "title": "Sample Assessment",
+      "profile": "multiple_choice",
+      "inputUrl": "https://example.org/docs/sample-mc-quiz.pdf",
+      "localInput": "sample-mc-quiz.txt",
+      "answerKeyUrl": "https://example.org/docs/sample-mc-key.pdf",
+      "localAnswerKey": "sample-mc-key.txt",
+      "booklet": "BOOKLET 1",
+      "splitOffset": 0,
+      "supplemental": [
+        {
+          "role": "index",
+          "url": "https://example.org/docs/",
+          "localPath": "sample-crawl-index.html"
+        }
+      ],
+      "metadata": {
+        "subject": "Science"
+      }
+    }
+  ]
+}

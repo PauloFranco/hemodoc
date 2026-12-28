@@ -1,0 +1,16 @@
+SCRATCH
+Page 1
+SECTION A — LOGIC
+Text I
+A shared passage on inference. The presence of a true premise does not, by itself, make every argument valid.
+1
+Line one of the margin marks the opening claim of the passage.
+4
+Line four of the margin marks a later sentence in the same note.
+Judge the items below.
+1 A valid argument with true premises has a true conclusion.
+2 An invalid argument can never have a true conclusion.
+SECTION B — NETWORKING
+3 A packet that reaches its destination always used the shortest path.
+4 This item was withdrawn from the assessment.
+5 UDP provides a connection-oriented byte stream.
