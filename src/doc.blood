@@ -25,10 +25,10 @@ pub struct NoiseRules {
     pub strip_bullets: bool
 }
 
-/// Empty exact/prefix/contains lists; page-number and bullet cleanup enabled.
+/// Default exact-line noise plus page-number and bullet cleanup.
 pub fn default_noise_rules() -> NoiseRules {
     NoiseRules {
-        exact_lines: []
+        exact_lines: ["DRAFT", "SCRATCH", "RASCUNHO", "ESPACO LIVRE"]
         prefixes: []
         contains_any: []
         strip_page_numbers: true
@@ -72,24 +72,72 @@ priv fn count_replacement_chars(s: str) -> u64 {
     n
 }
 
+priv fn is_short_digit_run(s: str) -> bool {
+    hemodoc.text.is_pure_digits(s) && s.len() <= 6
+}
+
+priv fn is_n_word_m(s: str, word: str) -> bool {
+    let at = try { s.find(word)? } catch {
+        NotFound { .. } => { return false }
+    }
+    let left = s[0..at].clone().trim()
+    let right = s[(at + word.len())..s.len()].clone().trim()
+    is_short_digit_run(left) && is_short_digit_run(right)
+}
+
+priv fn is_slash_page_pair(s: str) -> bool {
+    let slash: u64 = 0
+    let found = false
+    for i in 0..s.len() {
+        if s.byte(i) == '/' {
+            if found {
+                return false
+            }
+            slash = i
+            found = true
+        }
+    }
+    if !found {
+        return false
+    }
+    is_short_digit_run(s[0..slash].clone().trim()) && is_short_digit_run(s[(slash + 1)..s.len()].clone().trim())
+}
+
+priv fn is_dash_wrapped_page(s: str) -> bool {
+    if s.len() < 3 {
+        return false
+    }
+    if s.byte(0) != '-' || s.byte(s.len() - 1) != '-' {
+        return false
+    }
+    is_short_digit_run(s[1..(s.len() - 1)].clone().trim())
+}
+
 priv fn is_page_number_line(line: str) -> bool {
     let t = line.trim()
     if t.is_empty() {
         return false
     }
-    if hemodoc.text.is_pure_digits(t) && t.len() <= 6 {
+    if is_short_digit_run(t) {
         return true
     }
     let up = hemodoc.text.fold_upper_ascii(t)
     if up.starts_with("PAGE ") {
         let rest = up[5..up.len()].clone().trim()
-        return hemodoc.text.is_pure_digits(rest) && rest.len() <= 6
+        if is_short_digit_run(rest) || is_n_word_m(rest, " OF ") {
+            return true
+        }
     }
     if up.starts_with("PAGINA ") {
         let rest = up[7..up.len()].clone().trim()
-        return hemodoc.text.is_pure_digits(rest) && rest.len() <= 6
+        if is_short_digit_run(rest) || is_n_word_m(rest, " DE ") {
+            return true
+        }
     }
-    false
+    if is_slash_page_pair(up) {
+        return true
+    }
+    is_dash_wrapped_page(up)
 }
 
 priv fn strip_leading_bullet(line: str) -> str {
@@ -126,7 +174,7 @@ priv fn is_noise_line(line: str, rules: NoiseRules) -> bool {
         return true
     }
     for i in 0..rules.exact_lines.len() {
-        if t == rules.exact_lines[i].trim() {
+        if hemodoc.text.fold_upper_ascii(t) == hemodoc.text.fold_upper_ascii(rules.exact_lines[i].trim()) {
             return true
         }
     }
@@ -239,10 +287,6 @@ priv fn heading_from_all_caps(line: str) -> Option<str> {
     if hemodoc.text.is_pure_digits(t) {
         return .None
     }
-    let folded = hemodoc.text.fold_upper_ascii(t)
-    if folded != t && folded != hemodoc.text.fold_upper_ascii(folded) {
-        return .None
-    }
     let letters: u64 = 0
     let all_upper = true
     for c in t.chars() {
@@ -251,8 +295,6 @@ priv fn heading_from_all_caps(line: str) -> Option<str> {
         }
         if is_letter_upper(c) || (c >= 0xC0 && c <= 0xDE && c != 0xD7) {
             letters += 1
-        } else if c >= 'A' && c <= 'Z' {
-            letters += 1
         } else if !(c == ' ' || c == '-' || c == '/' || c == ':' || c == '&' || (c >= '0' && c <= '9')) {
             if c < 128 {
                 all_upper = false
@@ -260,14 +302,6 @@ priv fn heading_from_all_caps(line: str) -> Option<str> {
         }
     }
     if !all_upper || letters < 3 {
-        return .None
-    }
-    let up = hemodoc.text.fold_upper_ascii(t)
-    if up != hemodoc.text.fold_upper_ascii(up) {
-        return .None
-    }
-    let original_fold = hemodoc.text.fold_upper_ascii(t)
-    if original_fold.len() != t.len() && letters == 0 {
         return .None
     }
     .Some(t.clone())
@@ -358,6 +392,8 @@ pub fn parse_document_text(source: str, raw_text: str, rules: NoiseRules) -> Doc
     let cur_page: u64 = 1
     let cur_body: str = ""
     let full: str = ""
+    let preamble: str = ""
+    let preamble_page: u64 = 1
 
     for p in 0..pages.len() {
         let page = pages[p]
@@ -381,15 +417,31 @@ pub fn parse_document_text(source: str, raw_text: str, rules: NoiseRules) -> Doc
                         start_page: cur_page
                         body: cur_body
                     })
+                } else if !preamble.is_empty() {
+                    sections.push(Section {
+                        heading: title.clone()
+                        start_page: preamble_page
+                        body: preamble
+                    })
+                    preamble = ""
                 }
                 cur_heading = h
                 cur_page = page.number
                 cur_body = ""
             } else {
-                if title.is_empty() && !line.trim().is_empty() {
-                    title = line.trim()
-                }
-                if !cur_heading.is_empty() {
+                if cur_heading.is_empty() {
+                    if title.is_empty() {
+                        let trimmed = line.trim()
+                        if !trimmed.is_empty() {
+                            title = trimmed
+                        }
+                    } else {
+                        if preamble.is_empty() {
+                            preamble_page = page.number
+                        }
+                        append_body(mut preamble, line)
+                    }
+                } else {
                     append_body(mut cur_body, line)
                 }
             }
@@ -400,6 +452,12 @@ pub fn parse_document_text(source: str, raw_text: str, rules: NoiseRules) -> Doc
             heading: cur_heading
             start_page: cur_page
             body: cur_body
+        })
+    } else if !preamble.is_empty() {
+        sections.push(Section {
+            heading: title.clone()
+            start_page: preamble_page
+            body: preamble
         })
     }
     if title.is_empty() {

@@ -41,33 +41,39 @@ pub fn push_json_string(mut out: str, s: str) {
     std.text.push_byte(mut out, '"')
 }
 
-/// Appends `"key":"value"`, prefixed with a comma when `comma` is true.
-pub fn push_kv_str(mut out: str, key: str, value: str, comma: bool) {
-    if comma {
+@derive(Copy, Eq, Show)
+pub enum FieldSep {
+    First
+    Next
+}
+
+pub fn sep_from_index(i: u64) -> FieldSep {
+    if i == 0 { FieldSep.First } else { FieldSep.Next }
+}
+
+priv fn push_field_key(mut out: str, key: str, sep: FieldSep) {
+    if sep == FieldSep.Next {
         out.push(",")
     }
     push_json_string(mut out, key)
     out.push(":")
+}
+
+/// Appends `"key":"value"`, prefixed with a comma when `sep` is `FieldSep.Next`.
+pub fn push_kv_str(mut out: str, key: str, value: str, sep: FieldSep) {
+    push_field_key(mut out, key, sep)
     push_json_string(mut out, value)
 }
 
-/// Appends `"key":<u64>`, prefixed with a comma when `comma` is true.
-pub fn push_kv_u64(mut out: str, key: str, value: u64, comma: bool) {
-    if comma {
-        out.push(",")
-    }
-    push_json_string(mut out, key)
-    out.push(":")
+/// Appends `"key":<u64>`, prefixed with a comma when `sep` is `FieldSep.Next`.
+pub fn push_kv_u64(mut out: str, key: str, value: u64, sep: FieldSep) {
+    push_field_key(mut out, key, sep)
     std.text.push_u64(mut out, value)
 }
 
-/// Appends `"key":true|false`, prefixed with a comma when `comma` is true.
-pub fn push_kv_bool(mut out: str, key: str, value: bool, comma: bool) {
-    if comma {
-        out.push(",")
-    }
-    push_json_string(mut out, key)
-    out.push(":")
+/// Appends `"key":true|false`, prefixed with a comma when `sep` is `FieldSep.Next`.
+pub fn push_kv_bool(mut out: str, key: str, value: bool, sep: FieldSep) {
+    push_field_key(mut out, key, sep)
     out.push(if value { "true" } else { "false" })
 }
 
@@ -83,16 +89,53 @@ pub fn push_str_array(mut out: str, items: Vec<str>) {
     out.push("]")
 }
 
-priv fn child_of(v: std.json.Value, key: str) -> Option<std.json.Value> {
-    try { .Some(v.get(key)?) } catch {
-        NotFound { .. } => .None
+pub struct JsonObj {
+    pub buf: str
+    pub field_count: u64
+}
+
+pub fn json_obj_new() -> JsonObj {
+    JsonObj {
+        buf: "{"
+        field_count: 0
     }
+}
+
+pub fn JsonObj.str_field(mut o: JsonObj, key: str, value: str) {
+    push_kv_str(mut o.buf, key, value, sep_from_index(o.field_count))
+    o.field_count += 1
+}
+
+pub fn JsonObj.u64_field(mut o: JsonObj, key: str, value: u64) {
+    push_kv_u64(mut o.buf, key, value, sep_from_index(o.field_count))
+    o.field_count += 1
+}
+
+pub fn JsonObj.bool_field(mut o: JsonObj, key: str, value: bool) {
+    push_kv_bool(mut o.buf, key, value, sep_from_index(o.field_count))
+    o.field_count += 1
+}
+
+pub fn JsonObj.str_array_field(mut o: JsonObj, key: str, items: Vec<str>) {
+    push_field_key(mut o.buf, key, sep_from_index(o.field_count))
+    push_str_array(mut o.buf, items)
+    o.field_count += 1
+}
+
+pub fn JsonObj.raw_field(mut o: JsonObj, key: str, raw_json: str) {
+    push_field_key(mut o.buf, key, sep_from_index(o.field_count))
+    o.buf.push(raw_json)
+    o.field_count += 1
+}
+
+pub fn JsonObj.finish(move o: JsonObj) -> str {
+    o.buf.push("}")
+    o.buf
 }
 
 /// Reads a string field, or `""` when missing or not a string.
 pub fn val_str(v: std.json.Value, key: str) -> str {
-    let child = child_of(v, key)
-    if child is .Some(c) {
+    if v.get_view(key) is .Some(c) {
         return c.as_str() ?? ""
     }
     ""
@@ -100,8 +143,7 @@ pub fn val_str(v: std.json.Value, key: str) -> str {
 
 /// Reads a u64 field, or `0` when missing or not an integer.
 pub fn val_u64(v: std.json.Value, key: str) -> u64 {
-    let child = child_of(v, key)
-    if child is .Some(c) {
+    if v.get_view(key) is .Some(c) {
         return c.as_u64() ?? 0
     }
     0
@@ -109,8 +151,7 @@ pub fn val_u64(v: std.json.Value, key: str) -> u64 {
 
 /// Reads a bool field, or `false` when missing or not a bool.
 pub fn val_bool(v: std.json.Value, key: str) -> bool {
-    let child = child_of(v, key)
-    if child is .Some(c) {
+    if v.get_view(key) is .Some(c) {
         return c.as_bool() ?? false
     }
     false
@@ -118,14 +159,11 @@ pub fn val_bool(v: std.json.Value, key: str) -> bool {
 
 /// Reads a string array field. Non-string elements are skipped. Missing yields `[]`.
 pub fn val_str_vec(v: std.json.Value, key: str) -> Vec<str> {
-    let child = child_of(v, key)
-    let .Some(c) = child else { return [] }
+    let .Some(c) = v.get_view(key) else { return [] }
     let out: Vec<str> = []
     if c.is_array() {
         for i in 0..c.len() {
-            let item = try { c.at(i)? } catch {
-                NotFound { .. } => continue
-            }
+            let .Some(item) = c.at_view(i) else { continue }
             if item.as_str() is .Some(s) {
                 out.push(s)
             }

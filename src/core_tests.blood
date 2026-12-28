@@ -209,9 +209,9 @@ test "text: diacritic slugify, cap, trailing dash, UTF-8 count, U+FFFD, sanitize
 test "json: escaping quotes, backslashes, controls, Portuguese UTF-8, and Value round-trip" {
     let payload = "Trecho \"citado\" com barra \\ e\nnova linha — ação, coração."
     let obj: str = "{"
-    hemodoc.json.push_kv_str(mut obj, "stem", payload, false)
-    hemodoc.json.push_kv_u64(mut obj, "n", 7, true)
-    hemodoc.json.push_kv_bool(mut obj, "ok", true, true)
+    hemodoc.json.push_kv_str(mut obj, "stem", payload, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_u64(mut obj, "n", 7, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_bool(mut obj, "ok", true, hemodoc.json.FieldSep.Next)
     obj.push(",\"tags\":")
     hemodoc.json.push_str_array(mut obj, ["ação", "quote\"x"])
     obj.push("}")
@@ -230,6 +230,31 @@ test "json: escaping quotes, backslashes, controls, Portuguese UTF-8, and Value 
     assert hemodoc.json.val_str(parsed, "missing") == ""
     assert hemodoc.json.val_u64(parsed, "missing") == 0
     assert !hemodoc.json.val_bool(parsed, "missing")
+}
+
+test "json: FieldSep, sep_from_index, and JsonObj round-trip" {
+    assert hemodoc.json.sep_from_index(0) is hemodoc.json.FieldSep.First
+    assert hemodoc.json.sep_from_index(1) is hemodoc.json.FieldSep.Next
+    assert hemodoc.json.sep_from_index(9) is hemodoc.json.FieldSep.Next
+    let obj = hemodoc.json.json_obj_new()
+    obj.str_field("name", "ação")
+    obj.u64_field("n", 42)
+    obj.bool_field("ok", true)
+    obj.str_array_field("tags", ["x", "y"])
+    obj.raw_field("nested", "{\"k\":1}")
+    let encoded = obj.finish()
+    let parsed = std.json.Value.parse(encoded)?
+    assert parsed.is_object()
+    assert hemodoc.json.val_str(parsed, "name") == "ação"
+    assert hemodoc.json.val_u64(parsed, "n") == 42
+    assert hemodoc.json.val_bool(parsed, "ok")
+    let tags = hemodoc.json.val_str_vec(parsed, "tags")
+    assert tags.len() == 2
+    assert tags[0] == "x"
+    assert tags[1] == "y"
+    let nested = parsed.get("nested")?
+    assert nested.is_object()
+    assert hemodoc.json.val_u64(nested, "k") == 1
 }
 
 test "pdf: magic, inspect version/encrypt/pages/ToUnicode, Stub and MapStub" {
@@ -308,6 +333,32 @@ test "doc: form-feed pages, noise rules, U+FFFD warning, headings, extract_docum
         assert d.title == "Extracted"
         assert d.full_text.contains("Hello page")
     }
+}
+
+test "doc: default noise strips drafts and page marks, keeps prose, preserves preamble" {
+    let noisy = "Keep this prose\nDRAFT\ndraft\nRascunho\nPage 1 of 3\nPágina 2 de 5\n1 / 4\n- 2 -\nPage notes on 3 items\n# Section\nBody text"
+    let doc = hemodoc.doc.parse_document_text("mem:noise", noisy, hemodoc.doc.default_noise_rules())
+    assert doc.full_text.contains("Keep this prose")
+    assert doc.full_text.contains("Page notes on 3 items")
+    assert doc.full_text.contains("Body text")
+    assert !doc.full_text.contains("DRAFT")
+    assert !doc.full_text.contains("draft")
+    assert !doc.full_text.contains("Rascunho")
+    assert !doc.full_text.contains("Page 1 of 3")
+    assert !doc.full_text.contains("Página 2 de 5")
+    assert !doc.full_text.contains("1 / 4")
+    assert !doc.full_text.contains("- 2 -")
+    let pre = hemodoc.doc.parse_document_text(
+        "mem:preamble",
+        "Official Title\nIntro paragraph about the document.\n## Scope\nThe scope body",
+        hemodoc.doc.default_noise_rules()
+    )
+    assert pre.title == "Official Title"
+    assert pre.sections.len() >= 2
+    assert pre.sections[0].heading == "Official Title"
+    assert pre.sections[0].body.contains("Intro paragraph about the document.")
+    assert pre.sections[1].heading == "Scope"
+    assert pre.sections[1].body.contains("The scope body")
 }
 
 test "fetch: SSRF IPv4/IPv6/localhost/schemes/credentials and mock redirects" {
@@ -397,6 +448,25 @@ test "fetch: SSRF IPv4/IPv6/localhost/schemes/credentials and mock redirects" {
         let bytes = hemodoc.fetch.fetch_pdf_bytes("https://example.com/ok.pdf", cfg)?
         assert hemodoc.pdf.has_pdf_magic(bytes.view_of())
     }
+}
+
+test "fetch: DownloadOptions fluent builders" {
+    let d = hemodoc.fetch.default_download_options()
+    assert !d.require_pdf
+    assert !d.overwrite
+    let p = hemodoc.fetch.pdf_download_options()
+    assert p.require_pdf
+    assert !p.overwrite
+    let both = d.with_require_pdf(true).with_overwrite(true)
+    assert both.require_pdf
+    assert both.overwrite
+    let pdf_overwrite = hemodoc.fetch.pdf_download_options().with_overwrite(true)
+    assert pdf_overwrite.require_pdf
+    assert pdf_overwrite.overwrite
+    let off = p.with_require_pdf(false)
+    assert !off.require_pdf
+    assert !off.overwrite
+    assert hemodoc.fetch.pdf_download_options() == hemodoc.fetch.default_download_options().with_require_pdf(true)
 }
 
 test "crawl: robots longest-match, HTML links, pdf query, BFS limits and filters" {

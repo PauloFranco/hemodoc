@@ -101,23 +101,23 @@ pub fn parse_mc_unclassified() -> hemodoc.structured.types.Assessment {
 
 priv fn push_questao(mut out: str, item: hemodoc.structured.types.StructuredItem) {
     out.push("{")
-    hemodoc.json.push_kv_u64(mut out, "numero", item.number, false)
-    hemodoc.json.push_kv_str(mut out, "enunciado", item.prompt, true)
-    hemodoc.json.push_kv_str(mut out, "resposta", item.answer, true)
-    hemodoc.json.push_kv_bool(mut out, "anulada", item.is_void, true)
-    hemodoc.json.push_kv_str(mut out, "categoria", item.category, true)
-    hemodoc.json.push_kv_str(mut out, "subcategoria", item.subcategory, true)
-    hemodoc.json.push_kv_str(mut out, "formato", hemodoc.structured.types.format_name(item.format), true)
-    hemodoc.json.push_kv_str(mut out, "secao", item.section, true)
-    hemodoc.json.push_kv_str(mut out, "estimulo", item.stimulus, true)
+    hemodoc.json.push_kv_u64(mut out, "numero", item.number, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "enunciado", item.prompt, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "resposta", item.answer, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_bool(mut out, "anulada", item.is_void, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "categoria", item.category, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "subcategoria", item.subcategory, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "formato", hemodoc.structured.types.format_name(item.format), hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "secao", item.section, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "estimulo", item.stimulus, hemodoc.json.FieldSep.Next)
     out.push(",\"opcoes\":[")
     for i in 0..item.options.len() {
         if i > 0 {
             out.push(",")
         }
         out.push("{")
-        hemodoc.json.push_kv_str(mut out, "chave", item.options[i].key, false)
-        hemodoc.json.push_kv_str(mut out, "texto", item.options[i].text, true)
+        hemodoc.json.push_kv_str(mut out, "chave", item.options[i].key, hemodoc.json.FieldSep.First)
+        hemodoc.json.push_kv_str(mut out, "texto", item.options[i].text, hemodoc.json.FieldSep.Next)
         out.push("}")
     }
     out.push("]")
@@ -129,12 +129,12 @@ priv fn push_questao(mut out: str, item: hemodoc.structured.types.StructuredItem
 /// Application-specific pack JSON. Domain fields stay outside `hemodoc` core.
 pub fn encode_adapter_pack_json(a: hemodoc.structured.types.Assessment) -> str {
     let out: str = "{"
-    hemodoc.json.push_kv_str(mut out, "origem", "oficial", false)
-    hemodoc.json.push_kv_str(mut out, "concurso", "Concurso Exemplo", true)
-    hemodoc.json.push_kv_str(mut out, "orgao", "Órgão Público", true)
-    hemodoc.json.push_kv_str(mut out, "banca", "Banca Exemplo", true)
-    hemodoc.json.push_kv_str(mut out, "id", a.id, true)
-    hemodoc.json.push_kv_str(mut out, "titulo", a.title, true)
+    hemodoc.json.push_kv_str(mut out, "origem", "oficial", hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "concurso", "Concurso Exemplo", hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "orgao", "Órgão Público", hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "banca", "Banca Exemplo", hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "id", a.id, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "titulo", a.title, hemodoc.json.FieldSep.Next)
     out.push(",\"questoes\":[")
     for i in 0..a.items.len() {
         if i > 0 {

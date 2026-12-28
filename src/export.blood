@@ -33,7 +33,7 @@ priv fn push_metadata_object(mut out: str, meta: Map<str, str>) {
     for i in 0..keys.len() {
         let k = keys[i]
         if meta.lookup(k) is .Some(v) {
-            hemodoc.json.push_kv_str(mut out, k, v, i > 0)
+            hemodoc.json.push_kv_str(mut out, k, v, hemodoc.json.sep_from_index(i))
         }
     }
     out.push("}")
@@ -41,55 +41,55 @@ priv fn push_metadata_object(mut out: str, meta: Map<str, str>) {
 
 priv fn push_page_object(mut out: str, page: hemodoc.doc.Page) {
     out.push("{")
-    hemodoc.json.push_kv_u64(mut out, "number", page.number, false)
-    hemodoc.json.push_kv_u64(mut out, "lineCount", page.line_count, true)
-    hemodoc.json.push_kv_u64(mut out, "replacementChars", page.replacement_chars, true)
-    hemodoc.json.push_kv_str(mut out, "text", page.clean_text, true)
+    hemodoc.json.push_kv_u64(mut out, "number", page.number, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_u64(mut out, "lineCount", page.line_count, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_u64(mut out, "replacementChars", page.replacement_chars, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "text", page.clean_text, hemodoc.json.FieldSep.Next)
     out.push("}")
 }
 
 priv fn push_section_object(mut out: str, section: hemodoc.doc.Section) {
     out.push("{")
-    hemodoc.json.push_kv_str(mut out, "heading", section.heading, false)
-    hemodoc.json.push_kv_u64(mut out, "startPage", section.start_page, true)
-    hemodoc.json.push_kv_str(mut out, "body", section.body, true)
+    hemodoc.json.push_kv_str(mut out, "heading", section.heading, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_u64(mut out, "startPage", section.start_page, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "body", section.body, hemodoc.json.FieldSep.Next)
     out.push("}")
 }
 
 priv fn push_diagnostic_object(mut out: str, d: hemodoc.doc.Diagnostic) {
     out.push("{")
-    hemodoc.json.push_kv_str(mut out, "level", diagnostic_level_name(d.level), false)
-    hemodoc.json.push_kv_str(mut out, "code", d.code, true)
-    hemodoc.json.push_kv_str(mut out, "message", d.message, true)
-    hemodoc.json.push_kv_u64(mut out, "page", d.page, true)
+    hemodoc.json.push_kv_str(mut out, "level", diagnostic_level_name(d.level), hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "code", d.code, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "message", d.message, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_u64(mut out, "page", d.page, hemodoc.json.FieldSep.Next)
     out.push("}")
 }
 
 priv fn push_link_object(mut out: str, link: hemodoc.crawl.DiscoveredLink) {
     out.push("{")
-    hemodoc.json.push_kv_str(mut out, "url", link.url, false)
-    hemodoc.json.push_kv_str(mut out, "text", link.text, true)
-    hemodoc.json.push_kv_bool(mut out, "isPdf", link.is_pdf, true)
-    hemodoc.json.push_kv_u64(mut out, "depth", link.depth, true)
-    hemodoc.json.push_kv_str(mut out, "parentUrl", link.parent_url, true)
+    hemodoc.json.push_kv_str(mut out, "url", link.url, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "text", link.text, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_bool(mut out, "isPdf", link.is_pdf, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_u64(mut out, "depth", link.depth, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "parentUrl", link.parent_url, hemodoc.json.FieldSep.Next)
     out.push("}")
 }
 
 priv fn push_option_object(mut out: str, opt: hemodoc.structured.types.ChoiceOption) {
     out.push("{")
-    hemodoc.json.push_kv_str(mut out, "key", opt.key, false)
-    hemodoc.json.push_kv_str(mut out, "text", opt.text, true)
+    hemodoc.json.push_kv_str(mut out, "key", opt.key, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "text", opt.text, hemodoc.json.FieldSep.Next)
     out.push("}")
 }
 
 priv fn push_item_object(mut out: str, item: hemodoc.structured.types.StructuredItem) {
     out.push("{")
-    hemodoc.json.push_kv_str(mut out, "id", item.id, false)
-    hemodoc.json.push_kv_u64(mut out, "number", item.number, true)
-    hemodoc.json.push_kv_str(mut out, "section", item.section, true)
-    hemodoc.json.push_kv_str(mut out, "stimulus", item.stimulus, true)
-    hemodoc.json.push_kv_str(mut out, "prompt", item.prompt, true)
-    hemodoc.json.push_kv_str(mut out, "format", hemodoc.structured.types.format_name(item.format), true)
+    hemodoc.json.push_kv_str(mut out, "id", item.id, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_u64(mut out, "number", item.number, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "section", item.section, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "stimulus", item.stimulus, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "prompt", item.prompt, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "format", hemodoc.structured.types.format_name(item.format), hemodoc.json.FieldSep.Next)
     out.push(",\"options\":[")
     for i in 0..item.options.len() {
         if i > 0 {
@@ -98,10 +98,10 @@ priv fn push_item_object(mut out: str, item: hemodoc.structured.types.Structured
         push_option_object(mut out, item.options[i])
     }
     out.push("]")
-    hemodoc.json.push_kv_str(mut out, "answer", item.answer, true)
-    hemodoc.json.push_kv_bool(mut out, "isVoid", item.is_void, true)
-    hemodoc.json.push_kv_str(mut out, "category", item.category, true)
-    hemodoc.json.push_kv_str(mut out, "subcategory", item.subcategory, true)
+    hemodoc.json.push_kv_str(mut out, "answer", item.answer, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_bool(mut out, "isVoid", item.is_void, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "category", item.category, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "subcategory", item.subcategory, hemodoc.json.FieldSep.Next)
     out.push(",\"tags\":")
     hemodoc.json.push_str_array(mut out, item.tags)
     out.push("}")
@@ -109,13 +109,13 @@ priv fn push_item_object(mut out: str, item: hemodoc.structured.types.Structured
 
 priv fn push_jsonl_item(mut out: str, assessment_id: str, item: hemodoc.structured.types.StructuredItem) {
     out.push("{")
-    hemodoc.json.push_kv_str(mut out, "assessmentId", assessment_id, false)
-    hemodoc.json.push_kv_str(mut out, "id", item.id, true)
-    hemodoc.json.push_kv_u64(mut out, "number", item.number, true)
-    hemodoc.json.push_kv_str(mut out, "section", item.section, true)
-    hemodoc.json.push_kv_str(mut out, "stimulus", item.stimulus, true)
-    hemodoc.json.push_kv_str(mut out, "prompt", item.prompt, true)
-    hemodoc.json.push_kv_str(mut out, "format", hemodoc.structured.types.format_name(item.format), true)
+    hemodoc.json.push_kv_str(mut out, "assessmentId", assessment_id, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "id", item.id, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_u64(mut out, "number", item.number, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "section", item.section, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "stimulus", item.stimulus, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "prompt", item.prompt, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "format", hemodoc.structured.types.format_name(item.format), hemodoc.json.FieldSep.Next)
     out.push(",\"options\":[")
     for i in 0..item.options.len() {
         if i > 0 {
@@ -124,10 +124,10 @@ priv fn push_jsonl_item(mut out: str, assessment_id: str, item: hemodoc.structur
         push_option_object(mut out, item.options[i])
     }
     out.push("]")
-    hemodoc.json.push_kv_str(mut out, "answer", item.answer, true)
-    hemodoc.json.push_kv_bool(mut out, "isVoid", item.is_void, true)
-    hemodoc.json.push_kv_str(mut out, "category", item.category, true)
-    hemodoc.json.push_kv_str(mut out, "subcategory", item.subcategory, true)
+    hemodoc.json.push_kv_str(mut out, "answer", item.answer, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_bool(mut out, "isVoid", item.is_void, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "category", item.category, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "subcategory", item.subcategory, hemodoc.json.FieldSep.Next)
     out.push(",\"tags\":")
     hemodoc.json.push_str_array(mut out, item.tags)
     out.push("}")
@@ -136,12 +136,12 @@ priv fn push_jsonl_item(mut out: str, assessment_id: str, item: hemodoc.structur
 /// Encodes PDF inspection metadata as a compact RFC 8259 object.
 pub fn encode_pdf_info_json(info: hemodoc.pdf.PdfInfo, source: str) -> str {
     let out: str = "{"
-    hemodoc.json.push_kv_str(mut out, "source", source, false)
-    hemodoc.json.push_kv_u64(mut out, "byteSize", info.byte_size, true)
-    hemodoc.json.push_kv_str(mut out, "pdfVersion", info.pdf_version, true)
-    hemodoc.json.push_kv_bool(mut out, "isEncrypted", info.is_encrypted, true)
-    hemodoc.json.push_kv_u64(mut out, "estimatedPages", info.estimated_pages, true)
-    hemodoc.json.push_kv_bool(mut out, "hasToUnicode", info.has_tounicode, true)
+    hemodoc.json.push_kv_str(mut out, "source", source, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_u64(mut out, "byteSize", info.byte_size, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "pdfVersion", info.pdf_version, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_bool(mut out, "isEncrypted", info.is_encrypted, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_u64(mut out, "estimatedPages", info.estimated_pages, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_bool(mut out, "hasToUnicode", info.has_tounicode, hemodoc.json.FieldSep.Next)
     out.push("}")
     out
 }
@@ -149,9 +149,9 @@ pub fn encode_pdf_info_json(info: hemodoc.pdf.PdfInfo, source: str) -> str {
 /// Encodes a parsed document as a compact RFC 8259 object.
 pub fn encode_document_json(doc: hemodoc.doc.Document) -> str {
     let out: str = "{"
-    hemodoc.json.push_kv_str(mut out, "source", doc.source, false)
-    hemodoc.json.push_kv_str(mut out, "title", doc.title, true)
-    hemodoc.json.push_kv_str(mut out, "fullText", doc.full_text, true)
+    hemodoc.json.push_kv_str(mut out, "source", doc.source, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "title", doc.title, hemodoc.json.FieldSep.Next)
+    hemodoc.json.push_kv_str(mut out, "fullText", doc.full_text, hemodoc.json.FieldSep.Next)
     out.push(",\"pages\":[")
     for i in 0..doc.pages.len() {
         if i > 0 {
@@ -196,7 +196,21 @@ pub fn encode_document_markdown(doc: hemodoc.doc.Document) -> str {
             }
         }
     } else {
-        for i in 0..doc.sections.len() {
+        let start: u64 = 0
+        if doc.sections[0].heading.trim() == doc.title.trim() {
+            let sec = doc.sections[0]
+            if !sec.body.is_empty() {
+                if !out.is_empty() {
+                    out.push("\n")
+                }
+                out.push(sec.body)
+                if !sec.body.ends_with("\n") {
+                    out.push("\n")
+                }
+            }
+            start = 1
+        }
+        for i in start..doc.sections.len() {
             let sec = doc.sections[i]
             if !out.is_empty() {
                 out.push("\n")
@@ -233,7 +247,7 @@ pub fn encode_document_markdown(doc: hemodoc.doc.Document) -> str {
 /// Encodes a crawl result as a compact RFC 8259 object.
 pub fn encode_crawl_result_json(res: hemodoc.crawl.CrawlResult) -> str {
     let out: str = "{"
-    hemodoc.json.push_kv_str(mut out, "seedUrl", res.seed_url, false)
+    hemodoc.json.push_kv_str(mut out, "seedUrl", res.seed_url, hemodoc.json.FieldSep.First)
     out.push(",\"visitedPages\":")
     hemodoc.json.push_str_array(mut out, res.visited_pages)
     out.push(",\"pdfUrls\":")
@@ -254,8 +268,8 @@ pub fn encode_crawl_result_json(res: hemodoc.crawl.CrawlResult) -> str {
 /// Encodes a structured assessment as a compact RFC 8259 object.
 pub fn encode_assessment_json(a: hemodoc.structured.types.Assessment) -> str {
     let out: str = "{"
-    hemodoc.json.push_kv_str(mut out, "id", a.id, false)
-    hemodoc.json.push_kv_str(mut out, "title", a.title, true)
+    hemodoc.json.push_kv_str(mut out, "id", a.id, hemodoc.json.FieldSep.First)
+    hemodoc.json.push_kv_str(mut out, "title", a.title, hemodoc.json.FieldSep.Next)
     out.push(",\"metadata\":")
     push_metadata_object(mut out, a.metadata)
     out.push(",\"items\":[")
