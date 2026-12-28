@@ -1,0 +1,33 @@
+# FIXTURE DE TESTE SINTÉTICA — Perfil cebraspe_tf (BCB 2024 Analista - Economia e Finanças)
+# Extrato estrutural representativo para testes automatizados de parsing; sem conteúdo proprietário de terceiros.
+
+CEBRASPE – BCB – Edital: 2024
+959_BCB_CB1_01
+
+-- CONHECIMENTOS BÁSICOS --
+
+LÍNGUA PORTUGUESA
+
+Texto I
+A autonomia operacional da autoridade monetária contribui para a ancoragem das expectativas de inflação e fortalece a credibilidade do sistema financeiro nacional. Em cenários de volatilidade externa, a comunicação transparente das decisões de política monetária reduz incertezas e auxilia os agentes econômicos na formação de preços e contratos de longo prazo.
+
+Acerca das ideias e das estruturas linguísticas do Texto I, julgue os itens a seguir.
+
+1  Infere-se do texto que a transparência na comunicação da autoridade monetária colabora para a previsibilidade dos agentes econômicos em ambientes sujeitos a choques externos.
+
+2  A substituição do vocábulo "ancoragem" por "instabilidade" preservaria o sentido original do primeiro período do texto.
+
+3  O emprego do acento indicativo de crase seria obrigatório na expressão "a ancoragem", caso a forma verbal "contribui para" fosse substituída por "visa".
+
+-- CONHECIMENTOS ESPECÍFICOS --
+
+959_BCB_001_01
+Cargo 1: Analista – Economia e Finanças
+
+MACROECONOMIA E POLÍTICA MONETÁRIA
+
+Acerca do regime de metas para a inflação e dos instrumentos de política monetária, julgue os itens subsequentes.
+
+51  O aumento da taxa básica de juros tende a encarecer o crédito e conter a demanda agregada, contribuindo para a convergência da inflação à meta definida pelo Conselho Monetário Nacional.
+
+52  A elevação da alíquota de depósito compulsório amplia o multiplicador bancário e expande imediatamente a oferta de moeda na economia.
