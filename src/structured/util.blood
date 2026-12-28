@@ -1,0 +1,257 @@
+/// Shared string and token helpers for structured document parsing.
+namespace hemodoc.structured.util
+
+/// Folds Latin letters (including common accents) to uppercase ASCII.
+pub fn fold_upper_ascii(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        let up: u32 = if c >= 'a' && c <= 'z' { c - 32 } else { c }
+        let mapped: u32 = match up {
+            0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC4 | 0xC5 | 0xE0 | 0xE1 | 0xE2 | 0xE3 | 0xE4 | 0xE5 => 'A'
+            0xC7 | 0xE7 => 'C'
+            0xC8 | 0xC9 | 0xCA | 0xCB | 0xE8 | 0xE9 | 0xEA | 0xEB => 'E'
+            0xCC | 0xCD | 0xCE | 0xCF | 0xEC | 0xED | 0xEE | 0xEF => 'I'
+            0xD1 | 0xF1 => 'N'
+            0xD2 | 0xD3 | 0xD4 | 0xD5 | 0xD6 | 0xF2 | 0xF3 | 0xF4 | 0xF5 | 0xF6 => 'O'
+            0xD9 | 0xDA | 0xDB | 0xDC | 0xF9 | 0xFA | 0xFB | 0xFC => 'U'
+            0xDD | 0xFD | 0xFF => 'Y'
+            0x2013 | 0x2014 => '-'
+            _ => up
+        }
+        if mapped < 128 {
+            std.text.push_byte(mut out, mapped.to_u8())
+        } else {
+            std.text.push_scalar(mut out, mapped)
+        }
+    }
+    out
+}
+
+priv fn push_slug_scalar(mut out: str, c: u32, prev_dash: bool) -> bool {
+    let lc: u32 = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+    let mapped: u32 = match lc {
+        0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC4 | 0xC5 | 0xE0 | 0xE1 | 0xE2 | 0xE3 | 0xE4 | 0xE5 => 'a'
+        0xC7 | 0xE7 => 'c'
+        0xC8 | 0xC9 | 0xCA | 0xCB | 0xE8 | 0xE9 | 0xEA | 0xEB => 'e'
+        0xCC | 0xCD | 0xCE | 0xCF | 0xEC | 0xED | 0xEE | 0xEF => 'i'
+        0xD1 | 0xF1 => 'n'
+        0xD2 | 0xD3 | 0xD4 | 0xD5 | 0xD6 | 0xF2 | 0xF3 | 0xF4 | 0xF5 | 0xF6 => 'o'
+        0xD9 | 0xDA | 0xDB | 0xDC | 0xF9 | 0xFA | 0xFB | 0xFC => 'u'
+        0xDD | 0xFD | 0xFF => 'y'
+        _ => lc
+    }
+    let is_alnum = (mapped >= 'a' && mapped <= 'z') || (mapped >= '0' && mapped <= '9')
+    if is_alnum && mapped < 128 {
+        std.text.push_byte(mut out, mapped.to_u8())
+        return false
+    }
+    if !prev_dash && !out.is_empty() {
+        std.text.push_byte(mut out, '-')
+        return true
+    }
+    prev_dash
+}
+
+priv fn trim_slug(s: str, max_len: u64) -> str {
+    let end = if s.len() > max_len { max_len } else { s.len() }
+    let e = end
+    while e > 0 && s.byte(e - 1) == '-' {
+        e -= 1
+    }
+    if e == s.len() { s } else { s[0..e].clone() }
+}
+
+/// ASCII slug `[a-z0-9-]` capped at `max_len` with no trailing dash.
+pub fn slugify(s: str, max_len: u64) -> str {
+    let cap = if max_len == 0 { 1 } else { max_len }
+    let out: str = ""
+    let prev_dash = true
+    for c in s.chars() {
+        prev_dash = push_slug_scalar(mut out, c, prev_dash)
+    }
+    trim_slug(out, cap)
+}
+
+/// Splits a line on ASCII whitespace (space, tab, CR, FF), dropping empty tokens.
+pub fn split_ws(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let cur: str = ""
+    let len = line.len()
+    for i in 0..len {
+        let b = line.byte(i)
+        if b == ' ' || b == '\t' || b == '\r' || b == 0x0C {
+            if !cur.is_empty() {
+                out.push(cur)
+                cur = ""
+            }
+        } else if b < 0x80 {
+            std.text.push_byte(mut cur, b)
+        } else if line.is_char_boundary(i) {
+            let dec = std.text.decode_char(line, i)
+            std.text.push_scalar(mut cur, dec.c)
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur)
+    }
+    out
+}
+
+/// Removes form-feed and carriage-return bytes, keeping other characters.
+pub fn strip_ff_and_cr(s: str) -> str {
+    let out: str = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 0x0C || b == '\r' {
+            continue
+        }
+        if b < 0x80 {
+            std.text.push_byte(mut out, b)
+        } else if s.is_char_boundary(i) {
+            let dec = std.text.decode_char(s, i)
+            std.text.push_scalar(mut out, dec.c)
+        }
+    }
+    out
+}
+
+/// True when `s` is non-empty and every byte is an ASCII digit.
+pub fn is_pure_digits(s: str) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < '0' || b > '9' {
+            return false
+        }
+    }
+    true
+}
+
+/// Parses a strictly digit token into `1..=max_val`.
+pub fn parse_positive_int(tok: str, max_val: u64) -> Option<u64> {
+    let t = tok.trim()
+    if t.is_empty() {
+        return .None
+    }
+    let clean: str = ""
+    let len = t.len()
+    for i in 0..len {
+        let b = t.byte(i)
+        if b >= '0' && b <= '9' {
+            std.text.push_byte(mut clean, b)
+        } else {
+            return .None
+        }
+    }
+    let n = try { std.num.parse_u64(clean)? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => { return .None }
+    }
+    if n >= 1 && n <= max_val { .Some(n) } else { .None }
+}
+
+/// Trims surrounding grouping punctuation from a token.
+pub fn strip_punct(s: str) -> str {
+    let t = s.trim()
+    let start: u64 = 0
+    let end = t.len()
+    while start < end {
+        let b = t.byte(start)
+        if b == '(' || b == '[' || b == '.' || b == ':' || b == ',' || b == ';' {
+            start += 1
+        } else {
+            break
+        }
+    }
+    while end > start {
+        let b = t.byte(end - 1)
+        if b == ')' || b == ']' || b == '.' || b == ':' || b == ',' || b == ';' {
+            end -= 1
+        } else {
+            break
+        }
+    }
+    if start == 0 && end == t.len() { t } else { t[start..end].clone() }
+}
+
+/// Counts Unicode scalar values in a valid UTF-8 string.
+pub fn char_count(s: str) -> u64 {
+    let count: u64 = 0
+    for _ in s.chars() {
+        count += 1
+    }
+    count
+}
+
+/// True when any element equals `needle` after ASCII/accent folding.
+pub fn vec_contains_upper(xs: Vec<str>, needle: str) -> bool {
+    let want = fold_upper_ascii(needle)
+    for i in 0..xs.len() {
+        if fold_upper_ascii(xs[i]) == want {
+            return true
+        }
+    }
+    false
+}
+
+/// Replaces the PDF script-ell extraction `(\uFFFD.` with `(ℓ.`, leaving other `U+FFFD` intact.
+pub fn normalize_line_ref_glyph(s: str) -> str {
+    let target: str = "("
+    std.text.push_scalar(mut target, 0xFFFD)
+    target.push(".")
+    let repl: str = "("
+    std.text.push_scalar(mut repl, 0x2113)
+    repl.push(".")
+    if s.contains(target) {
+        s.replace(target, repl)
+    } else {
+        s.clone()
+    }
+}
+
+/// Appends `line` to `target`, joining lowercase hyphen wraps without a space.
+pub fn append_wrapped_line(mut target: str, line: str) {
+    let t = line.trim()
+    if t.is_empty() {
+        return
+    }
+    if target.ends_with("-") && target.len() >= 2 {
+        let prev = target.byte(target.len() - 2)
+        let first = t.byte(0)
+        if prev >= 'a' && prev <= 'z' && first >= 'a' && first <= 'z' {
+            target = target[0..(target.len() - 1)].clone()
+            target.push(t)
+            return
+        }
+    }
+    if !target.is_empty() {
+        target.push(" ")
+    }
+    target.push(t)
+}
+
+/// Folded equality of two strings.
+pub fn folded_eq(a: str, b: str) -> bool {
+    fold_upper_ascii(a) == fold_upper_ascii(b)
+}
+
+/// True when folded `hay` contains folded `needle`.
+pub fn folded_contains(hay: str, needle: str) -> bool {
+    if needle.is_empty() {
+        return true
+    }
+    fold_upper_ascii(hay).contains(fold_upper_ascii(needle))
+}
+
+/// Zero-pads `n` to at least 3 decimal digits.
+pub fn pad3(n: u64) -> str {
+    let num_str: str = ""
+    if n < 10 {
+        num_str.push("00")
+    } else if n < 100 {
+        num_str.push("0")
+    }
+    std.text.push_u64(mut num_str, n)
+    num_str
+}

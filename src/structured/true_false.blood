@@ -1,0 +1,422 @@
+/// Generic true/false booklet parser.
+namespace hemodoc.structured.true_false
+
+priv fn fold(s: str) -> str {
+    hemodoc.structured.util.fold_upper_ascii(s)
+}
+
+priv fn split_ws(line: str) -> Vec<str> {
+    hemodoc.structured.util.split_ws(line)
+}
+
+priv fn strip_punct(s: str) -> str {
+    hemodoc.structured.util.strip_punct(s)
+}
+
+priv fn parse_num(tok: str, max_val: u64) -> Option<u64> {
+    hemodoc.structured.util.parse_positive_int(strip_punct(tok), max_val)
+}
+
+priv fn is_noise(line: str, cfg: hemodoc.structured.types.ParseConfig) -> bool {
+    let t = line.trim()
+    let up = fold(t)
+    if up.is_empty() {
+        return true
+    }
+    if hemodoc.structured.util.vec_contains_upper(cfg.noise.exact_lines, up) {
+        return true
+    }
+    for i in 0..cfg.noise.prefixes.len() {
+        let p = fold(cfg.noise.prefixes[i])
+        if !p.is_empty() && up.starts_with(p) {
+            return true
+        }
+    }
+    for i in 0..cfg.noise.contains_any.len() {
+        if hemodoc.structured.util.folded_contains(up, cfg.noise.contains_any[i]) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn detect_section(line: str, cfg: hemodoc.structured.types.ParseConfig) -> Option<str> {
+    let t = line.trim()
+    if t.is_empty() || t.len() > 80 {
+        return .None
+    }
+    for i in 0..cfg.section_headings.len() {
+        let h = cfg.section_headings[i]
+        if hemodoc.structured.util.folded_eq(t, h) || (hemodoc.structured.util.folded_contains(t, h) && t.len() <= 80) {
+            return .Some(t.clone())
+        }
+    }
+    let up = fold(t)
+    if up.starts_with("SECTION ") || up.starts_with("SECAO ") || up.starts_with("PART ") || up.starts_with("BLOCO ") {
+        return .Some(t.clone())
+    }
+    .None
+}
+
+priv fn is_stimulus_header(line: str) -> bool {
+    let t = line.trim()
+    if t.is_empty() || t.len() > 60 {
+        return false
+    }
+    if t.ends_with(".") || t.ends_with(",") || t.ends_with(";") {
+        return false
+    }
+    let up = fold(t)
+    up.starts_with("TEXT ") || up == "TEXT" || up.starts_with("TEXTO ") || up == "TEXTO"
+        || up.starts_with("PASSAGE ") || up == "PASSAGE"
+}
+
+priv fn is_command_line(line: str) -> bool {
+    let up = fold(line.trim())
+    up.contains("JUDGE THE ITEM") || up.contains("JUDGE THE ITEMS") || up.contains("JUDGE THE NEXT")
+        || up.contains("JULGUE O ITEM") || up.contains("JULGUE OS ITENS") || up.contains("JULGUE OS PROXIMOS")
+        || up.starts_with("BASED ON") || up.starts_with("COM BASE") || up.starts_with("ACERCA DE")
+        || up.starts_with("CONSIDERING") || up.starts_with("A PARTIR")
+}
+
+priv fn rest_after_token(line: str, skip_tokens: u64) -> str {
+    let tokens = split_ws(line.trim())
+    if tokens.len() <= skip_tokens {
+        return ""
+    }
+    let out: str = ""
+    for i in skip_tokens..tokens.len() {
+        if !out.is_empty() {
+            out.push(" ")
+        }
+        out.push(tokens[i])
+    }
+    out
+}
+
+priv fn match_item_start(line: str, cfg: hemodoc.structured.types.ParseConfig, expected_next: u64) -> Option<(u64, str)> {
+    let t = line.trim()
+    let tokens = split_ws(t)
+    if tokens.len() >= 2 {
+        let head = fold(strip_punct(tokens[0]))
+        if head == "ITEM" || head == "QUESTION" || head == "QUESTAO" {
+            if parse_num(tokens[1], cfg.max_item_number) is .Some(n) {
+                return .Some((n, rest_after_token(t, 2)))
+            }
+        }
+    }
+
+    let len = t.len()
+    let d: u64 = 0
+    while d < len && d < 3 {
+        let b = t.byte(d)
+        if b >= '0' && b <= '9' {
+            d += 1
+        } else {
+            break
+        }
+    }
+    if d == 0 || d >= len {
+        return .None
+    }
+    let next_b = t.byte(d)
+    let after: u64 = d
+    if next_b == '.' || next_b == ')' || next_b == '-' {
+        after = d + 1
+    } else if next_b != ' ' && next_b != '\t' {
+        return .None
+    }
+    while after < len && (t.byte(after) == ' ' || t.byte(after) == '\t') {
+        after += 1
+    }
+    let .Some(n) = parse_num(t[0..d].clone(), cfg.max_item_number) else { return .None }
+    let rest = if after < len { t[after..len].trim() } else { "" }
+    if rest.is_empty() {
+        return .None
+    }
+    let rest_lc = std.text.lower(rest)
+    if rest_lc.starts_with("%") || rest_lc.starts_with("years") || rest_lc.starts_with("days")
+        || rest_lc.starts_with("anos") || rest_lc.starts_with("dias") || rest_lc.starts_with("meses") {
+        return .None
+    }
+    if expected_next > 0 && n == expected_next {
+        return .Some((n, rest))
+    }
+    if rest.starts_with("—") || rest.starts_with("–") || rest.starts_with("(...)") || rest.starts_with("...") {
+        return .None
+    }
+    let first_b = rest.byte(0)
+    let is_valid_start = (first_b >= 'A' && first_b <= 'Z')
+        || first_b == '"'
+        || first_b == '\''
+        || (first_b == '(' && rest.len() >= 2 && rest.byte(1) != '.')
+        || first_b == 0xC3
+        || first_b == 0xE2
+    if !is_valid_start {
+        return .None
+    }
+    .Some((n, rest))
+}
+
+priv fn is_plausible(num: u64, last_num: u64, in_passage: bool, seen_any: bool) -> bool {
+    if in_passage {
+        return false
+    }
+    if !seen_any {
+        return true
+    }
+    num > last_num && num <= last_num + 2
+}
+
+priv fn is_void_answer(ans: str, cfg: hemodoc.structured.types.ParseConfig) -> bool {
+    if ans.trim().is_empty() {
+        return false
+    }
+    hemodoc.structured.util.vec_contains_upper(cfg.void_tokens, ans)
+}
+
+priv fn tf_options(cfg: hemodoc.structured.types.ParseConfig) -> Vec<hemodoc.structured.types.ChoiceOption> {
+    [
+        hemodoc.structured.types.ChoiceOption { key: cfg.true_key.clone(), text: cfg.true_label.clone() }
+        hemodoc.structured.types.ChoiceOption { key: cfg.false_key.clone(), text: cfg.false_label.clone() }
+    ]
+}
+
+priv fn lookup_answer(
+    num: u64,
+    key: Option<hemodoc.structured.types.AnswerKey>,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> (str, bool, Option<str>) {
+    let .Some(k) = key else { return ("", false, .None) }
+    if k.answers.lookup(num) is .Some(ans) {
+        (ans.clone(), is_void_answer(ans, cfg), .None)
+    } else {
+        ("", false, .Some("item $num: missing answer in key"))
+    }
+}
+
+@derive(Show)
+priv struct ParsedTf {
+    number: u64
+    section: str
+    stimulus: str
+    body: str
+}
+
+priv fn flush_item(mut items: Vec<ParsedTf>, num: u64, section: str, stimulus: str, body: str) {
+    if num == 0 {
+        return
+    }
+    let cleaned = body.trim()
+    if cleaned.is_empty() {
+        return
+    }
+    items.push(ParsedTf {
+        number: num
+        section: section.clone()
+        stimulus: stimulus.trim().clone()
+        body: cleaned
+    })
+}
+
+priv fn parse_items(text: str, cfg: hemodoc.structured.types.ParseConfig) -> Vec<ParsedTf> {
+    let items: Vec<ParsedTf> = []
+    let cleaned = hemodoc.structured.util.strip_ff_and_cr(text)
+    let lines = cleaned.lines()
+
+    let current_section: str = ""
+    let current_stimulus: str = ""
+    let in_stimulus = false
+    let in_passage = false
+    let seen_any = false
+    let last_num: u64 = 0
+    let active_num: u64 = 0
+    let active_body: str = ""
+    let active_section: str = ""
+    let active_stimulus: str = ""
+
+    for i in 0..lines.len() {
+        let raw = lines[i].trim()
+        if raw.is_empty() {
+            continue
+        }
+        if is_noise(raw, cfg) {
+            continue
+        }
+        if hemodoc.structured.util.is_pure_digits(raw) && raw.len() <= 2 {
+            continue
+        }
+        if detect_section(raw, cfg) is .Some(sec) {
+            flush_item(mut items, active_num, active_section, active_stimulus, active_body)
+            active_num = 0
+            active_body = ""
+            current_section = sec
+            current_stimulus = ""
+            in_stimulus = false
+            in_passage = false
+            continue
+        }
+        if is_stimulus_header(raw) {
+            flush_item(mut items, active_num, active_section, active_stimulus, active_body)
+            active_num = 0
+            active_body = ""
+            current_stimulus = raw.clone()
+            in_stimulus = true
+            in_passage = true
+            continue
+        }
+        let up = fold(raw)
+        if is_command_line(raw) {
+            flush_item(mut items, active_num, active_section, active_stimulus, active_body)
+            active_num = 0
+            active_body = ""
+            in_passage = false
+            if !in_stimulus {
+                current_stimulus = raw.clone()
+                in_stimulus = true
+            } else {
+                hemodoc.structured.util.append_wrapped_line(mut current_stimulus, raw)
+            }
+            continue
+        }
+        if in_passage && (up.contains("JUDGE") || up.contains("JULGUE")) {
+            in_passage = false
+            hemodoc.structured.util.append_wrapped_line(mut current_stimulus, raw)
+            continue
+        }
+        let expected_next: u64 = if seen_any && !in_passage { last_num + 1 } else { 0 }
+        if match_item_start(raw, cfg, expected_next) is .Some((num, rest)) {
+            if is_plausible(num, last_num, in_passage, seen_any) {
+                flush_item(mut items, active_num, active_section, active_stimulus, active_body)
+                in_stimulus = false
+                active_num = num
+                active_body = rest
+                active_section = current_section.clone()
+                active_stimulus = current_stimulus.clone()
+                last_num = num
+                seen_any = true
+                continue
+            }
+        }
+        if in_stimulus {
+            hemodoc.structured.util.append_wrapped_line(mut current_stimulus, raw)
+        } else if active_num > 0 {
+            hemodoc.structured.util.append_wrapped_line(mut active_body, raw)
+        } else {
+            hemodoc.structured.util.append_wrapped_line(mut current_stimulus, raw)
+        }
+    }
+    flush_item(mut items, active_num, active_section, active_stimulus, active_body)
+    items
+}
+
+priv fn sort_by_number(items: Vec<ParsedTf>) -> Vec<ParsedTf> {
+    let by_num: Map<u64, ParsedTf> = Map.new()
+    let keys: Vec<u64> = []
+    for i in 0..items.len() {
+        let it = items[i]
+        if !by_num.contains(it.number) {
+            by_num.insert(it.number, it.clone())
+            keys.push(it.number)
+        }
+    }
+    keys.sort()
+    let out: Vec<ParsedTf> = []
+    for i in 0..keys.len() {
+        if by_num.lookup(keys[i]) is .Some(it) {
+            out.push(it)
+        }
+    }
+    out
+}
+
+priv fn assemble(
+    items: Vec<ParsedTf>,
+    key: Option<hemodoc.structured.types.AnswerKey>,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> hemodoc.structured.types.Assessment {
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+    if key is .Some(k) {
+        for i in 0..k.warnings.len() {
+            warnings.push(k.warnings[i].clone())
+        }
+        for i in 0..k.errors.len() {
+            errors.push(k.errors[i].clone())
+        }
+    }
+
+    let prefix = if cfg.id_prefix.trim().is_empty() { "assessment" } else { cfg.id_prefix.clone() }
+    let structured: Vec<hemodoc.structured.types.StructuredItem> = []
+    let seen: Set<u64> = Set.new()
+
+    for i in 0..items.len() {
+        let it = items[i]
+        seen.insert(it.number)
+        let (ans, is_void, miss) = lookup_answer(it.number, key, cfg)
+        if miss is .Some(msg) {
+            warnings.push(msg)
+        }
+        structured.push(hemodoc.structured.types.StructuredItem {
+            id: hemodoc.structured.types.make_item_id(prefix, it.number)
+            number: it.number
+            section: it.section.clone()
+            stimulus: it.stimulus.clone()
+            prompt: it.body.clone()
+            format: hemodoc.structured.types.ItemFormat.TrueFalse
+            options: tf_options(cfg)
+            answer: ans
+            is_void
+            category: ""
+            subcategory: ""
+            tags: []
+        })
+    }
+
+    if key is .Some(k) {
+        let g_keys = k.answers.keys_view()
+        for i in 0..g_keys.len() {
+            let kn = g_keys[i]
+            if !seen.contains(kn) {
+                warnings.push("answer key has item $kn missing from parsed booklet")
+            }
+        }
+    }
+
+    hemodoc.structured.types.Assessment {
+        id: hemodoc.structured.util.slugify(prefix, 120)
+        title: prefix.clone()
+        metadata: Map.new()
+        items: structured
+        warnings
+        errors
+    }
+}
+
+/// Parses a single true/false booklet, optionally pairing answers from `key`.
+pub fn parse_true_false(
+    text: str,
+    key: Option<hemodoc.structured.types.AnswerKey>,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> hemodoc.structured.types.Assessment {
+    assemble(parse_items(text, cfg), key, cfg)
+}
+
+/// Parses two true/false parts and merges items by number against one key.
+pub fn parse_true_false_split(
+    part1_text: str,
+    part2_text: str,
+    key: Option<hemodoc.structured.types.AnswerKey>,
+    cfg: hemodoc.structured.types.ParseConfig
+) -> hemodoc.structured.types.Assessment {
+    let a = parse_items(part1_text, cfg)
+    let b = parse_items(part2_text, cfg)
+    let merged: Vec<ParsedTf> = []
+    for i in 0..a.len() {
+        merged.push(a[i].clone())
+    }
+    for i in 0..b.len() {
+        merged.push(b[i].clone())
+    }
+    assemble(sort_by_number(merged), key, cfg)
+}

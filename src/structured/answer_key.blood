@@ -1,0 +1,636 @@
+/// Generic answer-key layouts for structured assessments.
+namespace hemodoc.structured.answer_key
+
+@derive(Copy, Eq, Show)
+pub enum KeyLayout {
+    Auto
+    PairedRows
+    BookletGrid
+    TwoColumn
+    MultiColumn
+}
+
+priv fn fold(s: str) -> str {
+    hemodoc.structured.util.fold_upper_ascii(s)
+}
+
+priv fn split_ws(line: str) -> Vec<str> {
+    hemodoc.structured.util.split_ws(line)
+}
+
+priv fn strip_punct(s: str) -> str {
+    hemodoc.structured.util.strip_punct(s)
+}
+
+priv fn parse_num(tok: str) -> Option<u64> {
+    hemodoc.structured.util.parse_positive_int(strip_punct(tok), 500)
+}
+
+priv fn canonical_void(void_tokens: Vec<str>) -> str {
+    if void_tokens.is_empty() {
+        "VOID"
+    } else {
+        fold(void_tokens[0])
+    }
+}
+
+priv fn normalize_answer(tok: str, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> Option<str> {
+    let up = fold(strip_punct(tok))
+    if up.is_empty() {
+        return .None
+    }
+    if hemodoc.structured.util.vec_contains_upper(void_tokens, up) {
+        return .Some(canonical_void(void_tokens))
+    }
+    for i in 0..valid_tokens.len() {
+        if fold(strip_punct(valid_tokens[i])) == up {
+            return .Some(fold(valid_tokens[i]))
+        }
+    }
+    .None
+}
+
+priv fn is_number_label(tok: str) -> bool {
+    let h = fold(strip_punct(tok))
+    h == "ITEM" || h == "ITEMS" || h == "ITENS" || h == "QUESTION" || h == "QUESTIONS"
+        || h == "QUESTAO" || h == "QUESTOES" || h == "NO" || h == "N" || h == "NUM"
+        || h == "NUMBER" || h == "NUMBERS"
+}
+
+priv fn is_answer_label(tok: str) -> bool {
+    let h = fold(strip_punct(tok))
+    h == "KEY" || h == "ANSWER" || h == "ANSWERS" || h == "RESP" || h == "RESPONSE"
+        || h == "RESPONSES" || h == "RESPOSTA" || h == "RESPOSTAS"
+}
+
+priv fn row_numbers_after_label(tokens: Vec<str>) -> Option<Vec<u64>> {
+    if tokens.len() < 2 || !is_number_label(tokens[0]) {
+        return .None
+    }
+    let nums: Vec<u64> = []
+    for i in 1..tokens.len() {
+        if tokens[i] == "0" {
+            continue
+        }
+        if parse_num(tokens[i]) is .Some(n) {
+            nums.push(n)
+        }
+    }
+    if nums.is_empty() { .None } else { .Some(nums) }
+}
+
+priv fn row_answers_after_label(tokens: Vec<str>, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> Option<Vec<str>> {
+    if tokens.len() < 2 || !is_answer_label(tokens[0]) {
+        return .None
+    }
+    let ans: Vec<str> = []
+    for i in 1..tokens.len() {
+        if normalize_answer(tokens[i], valid_tokens, void_tokens) is .Some(a) {
+            ans.push(a)
+        }
+    }
+    if ans.is_empty() { .None } else { .Some(ans) }
+}
+
+priv fn parse_pure_number_row(tokens: Vec<str>) -> Option<Vec<u64>> {
+    if tokens.len() < 2 {
+        return .None
+    }
+    let nums: Vec<u64> = []
+    for i in 0..tokens.len() {
+        let .Some(n) = parse_num(tokens[i]) else { return .None }
+        if !nums.is_empty() && n <= nums[nums.len() - 1] {
+            return .None
+        }
+        nums.push(n)
+    }
+    .Some(nums)
+}
+
+priv fn parse_pure_answer_row(tokens: Vec<str>, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> Option<Vec<str>> {
+    if tokens.len() < 2 {
+        return .None
+    }
+    let ans: Vec<str> = []
+    for i in 0..tokens.len() {
+        let .Some(a) = normalize_answer(tokens[i], valid_tokens, void_tokens) else { return .None }
+        ans.push(a)
+    }
+    .Some(ans)
+}
+
+priv fn split_num_ans_token(tok: str) -> Option<(u64, str)> {
+    let t = tok.trim()
+    let len = t.len()
+    let sep_at: Option<u64> = .None
+    for i in 0..len {
+        let b = t.byte(i)
+        if b == '-' || b == ':' {
+            sep_at = .Some(i)
+            break
+        }
+    }
+    let .Some(pos) = sep_at else { return .None }
+    if pos == 0 || pos + 1 >= len {
+        return .None
+    }
+    let .Some(n) = parse_num(t[0..pos].clone()) else { return .None }
+    .Some((n, t[(pos + 1)..len].clone()))
+}
+
+priv fn is_sep_token(tok: str) -> bool {
+    tok == "-" || tok == ":" || tok == "–" || tok == "—"
+}
+
+priv fn pair_row(nums: Vec<u64>, ans: Vec<str>, mut answers: Map<u64, str>, mut warnings: Vec<str>) {
+    if nums.len() != ans.len() {
+        warnings.push("horizontal answer-key row length mismatch: ${nums.len()} items vs ${ans.len()} answers")
+    }
+    let limit = if nums.len() < ans.len() { nums.len() } else { ans.len() }
+    for j in 0..limit {
+        answers.insert(nums[j], ans[j].clone())
+    }
+}
+
+priv fn parse_inline_pairs(tokens: Vec<str>, valid_tokens: Vec<str>, void_tokens: Vec<str>, mut answers: Map<u64, str>) {
+    let i: u64 = 0
+    while i < tokens.len() {
+        let tok = tokens[i]
+        if split_num_ans_token(tok) is .Some((n, ans_part)) {
+            if normalize_answer(ans_part, valid_tokens, void_tokens) is .Some(a) {
+                answers.insert(n, a)
+                i += 1
+                continue
+            }
+        }
+        if i + 2 < tokens.len() && is_sep_token(tokens[i + 1]) {
+            if parse_num(tok) is .Some(n) {
+                if normalize_answer(tokens[i + 2], valid_tokens, void_tokens) is .Some(a) {
+                    answers.insert(n, a)
+                    i += 3
+                    continue
+                }
+            }
+        }
+        if i + 1 < tokens.len() {
+            if parse_num(tok) is .Some(n) {
+                if normalize_answer(tokens[i + 1], valid_tokens, void_tokens) is .Some(a) {
+                    answers.insert(n, a)
+                    i += 2
+                    continue
+                }
+            }
+        }
+        i += 1
+    }
+}
+
+priv fn extract_side_by_side_pairs(tokens: Vec<str>, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> Vec<(u64, str)> {
+    let pairs: Vec<(u64, str)> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        if split_num_ans_token(tokens[i]) is .Some((n, ap)) {
+            if normalize_answer(ap, valid_tokens, void_tokens) is .Some(a) {
+                pairs.push((n, a))
+                i += 1
+                continue
+            }
+        }
+        if i + 2 < tokens.len() && is_sep_token(tokens[i + 1]) {
+            if parse_num(tokens[i]) is .Some(n) {
+                if normalize_answer(tokens[i + 2], valid_tokens, void_tokens) is .Some(a) {
+                    pairs.push((n, a))
+                    i += 3
+                    continue
+                }
+            }
+        }
+        if i + 1 < tokens.len() {
+            if parse_num(tokens[i]) is .Some(n) {
+                if normalize_answer(tokens[i + 1], valid_tokens, void_tokens) is .Some(a) {
+                    pairs.push((n, a))
+                    i += 2
+                    continue
+                }
+            }
+        }
+        i += 1
+    }
+    pairs
+}
+
+priv fn is_block_heading(line: str) -> bool {
+    let up = fold(line.trim())
+    if up.is_empty() || line.trim().len() > 80 {
+        return false
+    }
+    up.contains("TYPE ") || up.contains("TIPO ") || up.starts_with("TYPE") || up.starts_with("TIPO")
+        || up.contains("FORM ") || up.starts_with("FORM")
+        || up.contains("BOOKLET") || up.contains("AREA ") || up.starts_with("AREA")
+        || up.contains("GROUP ") || up.starts_with("GROUP")
+        || up.contains("CADERNO") || up.contains("SECTION")
+}
+
+priv fn heading_matches_selector(line: str, selector: str) -> bool {
+    let sel = selector.trim()
+    if sel.is_empty() {
+        return is_block_heading(line)
+    }
+    hemodoc.structured.util.folded_contains(line, sel)
+}
+
+priv fn is_column_keyword(tok: str) -> bool {
+    let h = fold(strip_punct(tok))
+    h == "BOOKLET" || h == "AREA" || h == "FORM" || h == "GROUP" || h == "TYPE" || h == "TIPO"
+        || h == "CADERNO" || h == "KEY" || h == "SECTION"
+}
+
+priv fn find_column_headers(line: str) -> Vec<str> {
+    let up = fold(line)
+    let tokens = split_ws(up)
+    let cols: Vec<str> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        if is_column_keyword(tokens[i]) {
+            let prefix = tokens[i].clone()
+            let label = prefix.clone()
+            let j = i + 1
+            if j < tokens.len() {
+                let nxt = strip_punct(tokens[j])
+                if hemodoc.structured.util.is_pure_digits(nxt) || nxt.len() == 1 {
+                    label = "$prefix ${tokens[j]}"
+                    j += 1
+                    if j < tokens.len() && !is_column_keyword(tokens[j]) && !hemodoc.structured.util.is_pure_digits(strip_punct(tokens[j])) {
+                        let extra = strip_punct(tokens[j])
+                        if extra.len() >= 3 && extra.len() <= 12 {
+                            label = "$label ${tokens[j]}"
+                            j += 1
+                        }
+                    }
+                    cols.push(label)
+                } else {
+                    cols.push(label)
+                    i += 1
+                    continue
+                }
+            } else {
+                cols.push(label)
+            }
+            i = j
+        } else {
+            i += 1
+        }
+    }
+    cols
+}
+
+priv fn select_column(cols: Vec<str>, selector: str) -> (u64, str, Vec<str>) {
+    let warnings: Vec<str> = []
+    if cols.is_empty() {
+        return (0, "", warnings)
+    }
+    let sel = selector.trim()
+    if sel.is_empty() {
+        return (0, cols[0].clone(), warnings)
+    }
+    for c in 0..cols.len() {
+        if hemodoc.structured.util.folded_contains(cols[c], sel) {
+            return (c, cols[c].clone(), warnings)
+        }
+    }
+    warnings.push("requested column '$sel' not found; defaulting to '${cols[0]}'")
+    (0, cols[0].clone(), warnings)
+}
+
+priv fn finish_key(answers: Map<u64, str>, matched_section: str, warnings: Vec<str>, errors: Vec<str>) -> hemodoc.structured.types.AnswerKey {
+    let errs = errors.clone()
+    if answers.len() == 0 {
+        errs.push("answer key: no answers extracted")
+    }
+    hemodoc.structured.types.AnswerKey {
+        answers: answers.clone()
+        matched_section: matched_section.clone()
+        warnings: warnings.clone()
+        errors: errs
+    }
+}
+
+priv fn parse_paired_range(
+    lines: Vec<str>,
+    start: u64,
+    end: u64,
+    valid_tokens: Vec<str>,
+    void_tokens: Vec<str>,
+    mut answers: Map<u64, str>,
+    mut warnings: Vec<str>
+) {
+    let pending_nums: Vec<u64> = []
+    for i in start..end {
+        let raw = lines[i].trim()
+        if raw.is_empty() {
+            continue
+        }
+        let tokens = split_ws(raw)
+        if tokens.is_empty() {
+            continue
+        }
+        if row_numbers_after_label(tokens) is .Some(nums) {
+            pending_nums = nums
+            continue
+        }
+        if parse_pure_number_row(tokens) is .Some(nums) {
+            pending_nums = nums
+            continue
+        }
+        if !pending_nums.is_empty() {
+            if row_answers_after_label(tokens, valid_tokens, void_tokens) is .Some(ans) {
+                pair_row(pending_nums, ans, mut answers, mut warnings)
+                pending_nums = []
+                continue
+            }
+            if parse_pure_answer_row(tokens, valid_tokens, void_tokens) is .Some(ans) {
+                pair_row(pending_nums, ans, mut answers, mut warnings)
+                pending_nums = []
+                continue
+            }
+        }
+        parse_inline_pairs(tokens, valid_tokens, void_tokens, mut answers)
+    }
+}
+
+priv fn parse_paired_rows(text: str, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> hemodoc.structured.types.AnswerKey {
+    let answers: Map<u64, str> = Map.new()
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+    let lines = text.lines()
+    parse_paired_range(lines, 0, lines.len(), valid_tokens, void_tokens, mut answers, mut warnings)
+    finish_key(answers, "", warnings, errors)
+}
+
+priv fn parse_two_column(text: str, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> hemodoc.structured.types.AnswerKey {
+    let answers: Map<u64, str> = Map.new()
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        let raw = lines[i].trim()
+        if raw.is_empty() {
+            continue
+        }
+        let pairs = extract_side_by_side_pairs(split_ws(raw), valid_tokens, void_tokens)
+        for p in 0..pairs.len() {
+            let (n, a) = pairs[p]
+            answers.insert(n, a.clone())
+        }
+    }
+    finish_key(answers, "", warnings, errors)
+}
+
+priv fn parse_booklet_grid(text: str, booklet_selector: str, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> hemodoc.structured.types.AnswerKey {
+    let answers: Map<u64, str> = Map.new()
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+    let lines = text.lines()
+    let sel = booklet_selector.trim()
+    let start_line: u64 = 0
+    let end_line = lines.len()
+    let found = false
+    let matched: str = ""
+
+    for i in 0..lines.len() {
+        if is_block_heading(lines[i]) || heading_matches_selector(lines[i], sel) {
+            if !found && heading_matches_selector(lines[i], sel) {
+                found = true
+                start_line = i + 1
+                matched = lines[i].trim().clone()
+            } else if found && is_block_heading(lines[i]) {
+                end_line = i
+                break
+            }
+        }
+    }
+
+    if !found && !sel.is_empty() {
+        let any_heading = for i in 0..lines.len() {
+            if is_block_heading(lines[i]) {
+                break true
+            }
+        } else {
+            false
+        }
+        if any_heading {
+            errors.push("answer key: booklet heading matching '$sel' not found")
+            return hemodoc.structured.types.AnswerKey {
+                answers
+                matched_section: ""
+                warnings
+                errors
+            }
+        }
+    }
+
+    parse_paired_range(lines, start_line, end_line, valid_tokens, void_tokens, mut answers, mut warnings)
+    finish_key(answers, matched, warnings, errors)
+}
+
+priv fn parse_multi_column(text: str, booklet_selector: str, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> hemodoc.structured.types.AnswerKey {
+    let answers: Map<u64, str> = Map.new()
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+    let lines = text.lines()
+    let found_cols: Vec<str> = []
+    let header_line_idx: Option<u64> = .None
+
+    for i in 0..lines.len() {
+        let cols = find_column_headers(lines[i])
+        if cols.len() >= 2 {
+            found_cols = cols
+            header_line_idx = .Some(i)
+            break
+        }
+    }
+
+    if found_cols.len() < 2 {
+        parse_paired_range(lines, 0, lines.len(), valid_tokens, void_tokens, mut answers, mut warnings)
+        return finish_key(answers, "", warnings, errors)
+    }
+
+    let (selected_col, matched, sel_warns) = select_column(found_cols, booklet_selector)
+    for w in 0..sel_warns.len() {
+        warnings.push(sel_warns[w].clone())
+    }
+    let col_count = found_cols.len()
+    let start_after = header_line_idx ?? 0
+
+    for i in (start_after + 1)..lines.len() {
+        let raw = lines[i].trim()
+        if raw.is_empty() {
+            continue
+        }
+        let tokens = split_ws(raw)
+        if tokens.len() >= 1 + col_count {
+            if parse_num(tokens[0]) is .Some(_) {
+                let is_col_row = true
+                for k in 0..col_count {
+                    if normalize_answer(tokens[1 + k], valid_tokens, void_tokens) is .None {
+                        is_col_row = false
+                    }
+                }
+                if is_col_row {
+                    let group_stride = 1 + col_count
+                    let g: u64 = 0
+                    while g + group_stride <= tokens.len() {
+                        if parse_num(tokens[g]) is .Some(n) {
+                            if normalize_answer(tokens[g + 1 + selected_col], valid_tokens, void_tokens) is .Some(a) {
+                                answers.insert(n, a)
+                            }
+                        }
+                        g += group_stride
+                    }
+                    continue
+                }
+            }
+        }
+        let pair_hits = extract_side_by_side_pairs(tokens, valid_tokens, void_tokens)
+        if pair_hits.len() == col_count && selected_col < pair_hits.len() {
+            let (n, a) = pair_hits[selected_col]
+            answers.insert(n, a.clone())
+        }
+    }
+    finish_key(answers, matched, warnings, errors)
+}
+
+priv fn has_multi_column_headers(text: str) -> bool {
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        if find_column_headers(lines[i]).len() >= 2 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_booklet_headers(text: str, selector: str) -> bool {
+    let lines = text.lines()
+    let sel = selector.trim()
+    if sel.is_empty() {
+        return false
+    }
+    for i in 0..lines.len() {
+        if heading_matches_selector(lines[i], sel) && is_block_heading(lines[i]) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_paired_markers(text: str) -> bool {
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        let tokens = split_ws(lines[i].trim())
+        if row_numbers_after_label(tokens) is .Some(_) {
+            return true
+        }
+        if parse_pure_number_row(tokens) is .Some(_) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_side_by_side(text: str, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> bool {
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        let pairs = extract_side_by_side_pairs(split_ws(lines[i].trim()), valid_tokens, void_tokens)
+        if pairs.len() >= 2 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn pick_auto(text: str, booklet_selector: str, valid_tokens: Vec<str>, void_tokens: Vec<str>) -> KeyLayout {
+    if has_multi_column_headers(text) {
+        return KeyLayout.MultiColumn
+    }
+    if has_booklet_headers(text, booklet_selector) {
+        return KeyLayout.BookletGrid
+    }
+    if has_paired_markers(text) {
+        return KeyLayout.PairedRows
+    }
+    if has_side_by_side(text, valid_tokens, void_tokens) {
+        return KeyLayout.TwoColumn
+    }
+    KeyLayout.PairedRows
+}
+
+/// Parses an answer key using an explicit layout or Auto detection.
+pub fn parse_answer_key(
+    text: str,
+    layout: KeyLayout,
+    booklet_selector: str,
+    valid_tokens: Vec<str>,
+    void_tokens: Vec<str>
+) -> hemodoc.structured.types.AnswerKey {
+    let chosen = match layout {
+        KeyLayout.Auto => pick_auto(text, booklet_selector, valid_tokens, void_tokens)
+        KeyLayout.PairedRows => KeyLayout.PairedRows
+        KeyLayout.BookletGrid => KeyLayout.BookletGrid
+        KeyLayout.TwoColumn => KeyLayout.TwoColumn
+        KeyLayout.MultiColumn => KeyLayout.MultiColumn
+    }
+    match chosen {
+        KeyLayout.PairedRows => parse_paired_rows(text, valid_tokens, void_tokens)
+        KeyLayout.BookletGrid => parse_booklet_grid(text, booklet_selector, valid_tokens, void_tokens)
+        KeyLayout.TwoColumn => parse_two_column(text, valid_tokens, void_tokens)
+        KeyLayout.MultiColumn => parse_multi_column(text, booklet_selector, valid_tokens, void_tokens)
+        KeyLayout.Auto => parse_paired_rows(text, valid_tokens, void_tokens)
+    }
+}
+
+/// Merges two keys; later entries win and emit a duplicate warning.
+pub fn merge_answer_keys(
+    a: hemodoc.structured.types.AnswerKey,
+    b: hemodoc.structured.types.AnswerKey
+) -> hemodoc.structured.types.AnswerKey {
+    let answers: Map<u64, str> = Map.new()
+    let warnings: Vec<str> = []
+    let errors: Vec<str> = []
+
+    let a_keys = a.answers.keys_view()
+    for i in 0..a_keys.len() {
+        let k = a_keys[i]
+        if a.answers.lookup(k) is .Some(v) {
+            answers.insert(k, v)
+        }
+    }
+    let b_keys = b.answers.keys_view()
+    for i in 0..b_keys.len() {
+        let k = b_keys[i]
+        if b.answers.lookup(k) is .Some(v) {
+            if answers.contains(k) {
+                warnings.push("duplicate answer-key entry for item $k during merge; keeping latest")
+            }
+            answers.insert(k, v)
+        }
+    }
+    for i in 0..a.warnings.len() {
+        warnings.push(a.warnings[i].clone())
+    }
+    for i in 0..b.warnings.len() {
+        warnings.push(b.warnings[i].clone())
+    }
+    for i in 0..a.errors.len() {
+        errors.push(a.errors[i].clone())
+    }
+    for i in 0..b.errors.len() {
+        errors.push(b.errors[i].clone())
+    }
+    hemodoc.structured.types.AnswerKey {
+        answers
+        warnings
+        errors
+        matched_section: if b.matched_section.is_empty() { a.matched_section.clone() } else { b.matched_section.clone() }
+    }
+}
