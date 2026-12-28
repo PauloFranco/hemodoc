@@ -99,52 +99,60 @@ pub fn parse_mc_unclassified() -> hemodoc.structured.types.Assessment {
     hemodoc.structured.multiple_choice.parse_multiple_choice(sample_mc_booklet(), .Some(key), cfg)
 }
 
-priv fn push_questao(mut out: str, item: hemodoc.structured.types.StructuredItem) {
-    out.push("{")
-    hemodoc.json.push_kv_u64(mut out, "numero", item.number, hemodoc.json.FieldSep.First)
-    hemodoc.json.push_kv_str(mut out, "enunciado", item.prompt, hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "resposta", item.answer, hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_bool(mut out, "anulada", item.is_void, hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "categoria", item.category, hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "subcategoria", item.subcategory, hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "formato", hemodoc.structured.types.format_name(item.format), hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "secao", item.section, hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "estimulo", item.stimulus, hemodoc.json.FieldSep.Next)
-    out.push(",\"opcoes\":[")
-    for i in 0..item.options.len() {
+priv fn encode_json_array(parts: Vec<str>) -> str {
+    let out: str = "["
+    for i in 0..parts.len() {
         if i > 0 {
             out.push(",")
         }
-        out.push("{")
-        hemodoc.json.push_kv_str(mut out, "chave", item.options[i].key, hemodoc.json.FieldSep.First)
-        hemodoc.json.push_kv_str(mut out, "texto", item.options[i].text, hemodoc.json.FieldSep.Next)
-        out.push("}")
+        out.push(parts[i])
     }
     out.push("]")
-    out.push(",\"tags\":")
-    hemodoc.json.push_str_array(mut out, item.tags)
-    out.push("}")
+    out
+}
+
+priv fn encode_option_json(opt: hemodoc.structured.types.ChoiceOption) -> str {
+    let o = hemodoc.json.json_obj_new()
+    o.str_field("chave", opt.key)
+    o.str_field("texto", opt.text)
+    o.finish()
+}
+
+priv fn encode_questao_json(item: hemodoc.structured.types.StructuredItem) -> str {
+    let option_parts: Vec<str> = []
+    for i in 0..item.options.len() {
+        option_parts.push(encode_option_json(item.options[i]))
+    }
+    let o = hemodoc.json.json_obj_new()
+    o.u64_field("numero", item.number)
+    o.str_field("enunciado", item.prompt)
+    o.str_field("resposta", item.answer)
+    o.bool_field("anulada", item.is_void)
+    o.str_field("categoria", item.category)
+    o.str_field("subcategoria", item.subcategory)
+    o.str_field("formato", hemodoc.structured.types.format_name(item.format))
+    o.str_field("secao", item.section)
+    o.str_field("estimulo", item.stimulus)
+    o.raw_field("opcoes", encode_json_array(option_parts))
+    o.str_array_field("tags", item.tags)
+    o.finish()
 }
 
 /// Application-specific pack JSON. Domain fields stay outside `hemodoc` core.
 pub fn encode_adapter_pack_json(a: hemodoc.structured.types.Assessment) -> str {
-    let out: str = "{"
-    hemodoc.json.push_kv_str(mut out, "origem", "oficial", hemodoc.json.FieldSep.First)
-    hemodoc.json.push_kv_str(mut out, "concurso", "Concurso Exemplo", hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "orgao", "Órgão Público", hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "banca", "Banca Exemplo", hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "id", a.id, hemodoc.json.FieldSep.Next)
-    hemodoc.json.push_kv_str(mut out, "titulo", a.title, hemodoc.json.FieldSep.Next)
-    out.push(",\"questoes\":[")
+    let questao_parts: Vec<str> = []
     for i in 0..a.items.len() {
-        if i > 0 {
-            out.push(",")
-        }
-        push_questao(mut out, a.items[i])
+        questao_parts.push(encode_questao_json(a.items[i]))
     }
-    out.push("]")
-    out.push("}")
-    out
+    let o = hemodoc.json.json_obj_new()
+    o.str_field("origem", "oficial")
+    o.str_field("concurso", "Concurso Exemplo")
+    o.str_field("orgao", "Órgão Público")
+    o.str_field("banca", "Banca Exemplo")
+    o.str_field("id", a.id)
+    o.str_field("titulo", a.title)
+    o.raw_field("questoes", encode_json_array(questao_parts))
+    o.finish()
 }
 
 priv fn println_out(msg: str) needs { std.sys.Stdio } {

@@ -112,6 +112,22 @@ test "extract: Stub multi-page form-feed document exports valid JSON and Markdow
     }
 }
 
+test "extract: DRAFT noise is stripped, preamble kept, Markdown title is not duplicated" {
+    let doc = hemodoc.doc.parse_document_text(
+        "mem:draft",
+        "DRAFT\nAnnual Summary\nIntro paragraph.\n\n1. DETAILS\nBody.",
+        hemodoc.doc.default_noise_rules()
+    )
+    assert !doc.full_text.contains("DRAFT")
+    assert doc.full_text.contains("Intro paragraph.")
+    assert doc.full_text.contains("Body.")
+    assert doc.title == "Annual Summary"
+    let md = hemodoc.export.encode_document_markdown(doc)
+    assert md.starts_with("# Annual Summary")
+    assert md.contains("Intro paragraph.")
+    assert !md.contains("## Annual Summary")
+}
+
 test "true_false: KeywordRules classify items and JSONL lines parse" {
     provide { DemoKeywords } {
         let assessment = basic_consumer.classify_sample(basic_consumer.parse_tf_sample())
