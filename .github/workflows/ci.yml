@@ -32,6 +32,9 @@ jobs:
           blood --version
           blood --version | grep -q '0.0.25'
 
+      - name: Fetch Blood packages
+        run: blood pkg fetch
+
       - name: Check
         run: blood check
 
