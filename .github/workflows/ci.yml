@@ -35,8 +35,11 @@ jobs:
       - name: Check
         run: blood check
 
-      - name: Lint
-        run: blood lint
+      - name: Strict Lint
+        run: |
+          set -o pipefail
+          blood lint | tee /tmp/blood-lint.txt
+          grep -Fq 'ok: 0 lint findings' /tmp/blood-lint.txt
 
       - name: Test (VM)
         run: blood test --engine vm
@@ -44,13 +47,77 @@ jobs:
       - name: Test
         run: blood test
 
-      - name: Build CLI
+      - name: Build & Smoke-test CLI
         run: |
-          if [ -f cli/package.blood ]; then
-            blood build hemodoc_cli.main --release
-          else
-            echo "cli/package.blood not present; skipping CLI build"
+          set -euo pipefail
+          blood build hemodoc_cli.main --release -o /tmp/hemodoc-ci
+
+          /tmp/hemodoc-ci --version | tee /tmp/hemodoc-ci-version.txt
+          grep -Fq 'hemodoc 0.2.0' /tmp/hemodoc-ci-version.txt
+
+          /tmp/hemodoc-ci extract fixtures/sample-report.txt --from-text --format md | tee /tmp/hemodoc-ci-extract.md
+          test "$(head -n 1 /tmp/hemodoc-ci-extract.md)" = "# Annual Research Summary"
+          if grep -Fq '# DRAFT' /tmp/hemodoc-ci-extract.md; then
+            echo "extract markdown contains # DRAFT" >&2
+            exit 1
           fi
+
+          /tmp/hemodoc-ci parse --profile true_false --input fixtures/sample-tf-quiz.txt --answer-key fixtures/sample-tf-key.txt --from-text --format json | tee /tmp/hemodoc-ci-tf.json
+          /tmp/hemodoc-ci parse --profile multiple_choice --input fixtures/sample-mc-quiz.txt --answer-key fixtures/sample-mc-key.txt --booklet "BOOKLET 1" --from-text --format jsonl | tee /tmp/hemodoc-ci-mc.jsonl
+
+          rm -rf /tmp/hemodoc-ci-out
+          /tmp/hemodoc-ci run --manifest fixtures/sample-manifest.json --inbox-dir fixtures --out-dir /tmp/hemodoc-ci-out --from-text --offline --format json
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          tf = json.loads(Path("/tmp/hemodoc-ci-tf.json").read_text(encoding="utf-8"))
+          items = tf.get("items")
+          if not isinstance(items, list):
+              raise SystemExit("true_false JSON missing items array")
+          if len(items) != 5:
+              raise SystemExit("true_false expected 5 items, got %s" % len(items))
+          voids = 0
+          for item in items:
+              if isinstance(item, dict) and item.get("isVoid") is True:
+                  voids += 1
+          if voids != 1:
+              raise SystemExit("true_false expected 1 void, got %s" % voids)
+
+          lines = [
+              ln
+              for ln in Path("/tmp/hemodoc-ci-mc.jsonl").read_text(encoding="utf-8").splitlines()
+              if ln.strip()
+          ]
+          if len(lines) != 4:
+              raise SystemExit("multiple_choice expected 4 JSONL lines, got %s" % len(lines))
+          for i, ln in enumerate(lines, 1):
+              val = json.loads(ln)
+              if not isinstance(val, dict):
+                  raise SystemExit("multiple_choice JSONL line %s is not an object" % i)
+
+          out_dir = Path("/tmp/hemodoc-ci-out")
+          files = sorted(p for p in out_dir.glob("*.json") if p.is_file())
+          if len(files) != 3:
+              names = ", ".join(p.name for p in files)
+              raise SystemExit("run expected 3 JSON files, got %s (%s)" % (len(files), names))
+          for path in files:
+              json.loads(path.read_text(encoding="utf-8"))
+          PY
+
+          rm -f /tmp/hemodoc-ci
+          rm -rf /tmp/hemodoc-ci-out
+
+      - name: Build & Run Examples
+        run: |
+          set -euo pipefail
+          blood build basic_consumer.main --release -o /tmp/hemodoc-basic-consumer
+          /tmp/hemodoc-basic-consumer
+          rm -f /tmp/hemodoc-basic-consumer
+          blood build concurso_adapter.main --release -o /tmp/hemodoc-concurso-adapter
+          /tmp/hemodoc-concurso-adapter
+          rm -f /tmp/hemodoc-concurso-adapter
 
       - name: Forbid domain-specific strings
         run: |
