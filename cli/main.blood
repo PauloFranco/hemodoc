@@ -1,6 +1,1050 @@
+/// Standalone hemodoc CLI: inspect, extract, fetch, crawl, parse, and run.
 namespace hemodoc_cli
 
-pub fn main() -> u8 {
-    let _ = hemodoc.VERSION
-    0
+@derive(Show)
+pub struct UsageError {
+    pub message: str
+}
+
+@derive(Show)
+priv struct RuntimeError {
+    message: str
+}
+
+priv struct ParseSpec {
+    profile: str
+    input_path: str
+    supplemental: str
+    answer_key: str
+    supplemental_key: str
+    booklet: str
+    split_offset: u64
+    lang: str
+    format: str
+    out: str
+    from_text: bool
+    bpdf_bin: str
+}
+
+priv struct RunSpec {
+    manifest: str
+    job: str
+    profile: str
+    inbox_dir: str
+    out_dir: str
+    format: str
+    offline: bool
+    from_text: bool
+    bpdf_bin: str
+}
+
+@derive(Eq, Show)
+pub enum Command {
+    Help
+    Version
+    Inspect { path: str, format: str }
+    Extract { path: str, format: str, out: str, from_text: bool, bpdf_bin: str }
+    Fetch { url: str, out: str, require_pdf: bool, overwrite: bool, max_bytes: u64 }
+    Crawl {
+        url: str
+        max_depth: u64
+        max_pages: u64
+        same_host: bool
+        path_prefix: str
+        pdf_only: bool
+        respect_robots: bool
+        download_dir: str
+        format: str
+    }
+    Parse {
+        profile: str
+        input_path: str
+        supplemental: str
+        answer_key: str
+        supplemental_key: str
+        booklet: str
+        split_offset: u64
+        lang: str
+        format: str
+        out: str
+        from_text: bool
+        bpdf_bin: str
+    }
+    Run {
+        manifest: str
+        job: str
+        profile: str
+        inbox_dir: str
+        out_dir: str
+        format: str
+        offline: bool
+        from_text: bool
+        bpdf_bin: str
+    }
+}
+
+/// Concise usage for every subcommand and flag.
+pub fn usage_text() -> str {
+    "hemodoc — crawl, extract, and parse documents
+
+Usage:
+  hemodoc --version | -V | version
+  hemodoc --help | -h | help
+  hemodoc inspect <file.pdf> [--format json|text]
+  hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--bpdf-bin <path>]
+  hemodoc fetch <url> --out <path> [--require-pdf] [--overwrite] [--max-bytes N]
+  hemodoc crawl <url> [--max-depth N] [--max-pages N] [--same-host|--any-host]
+              [--path-prefix <p>] [--pdf-only] [--no-robots] [--download-dir <dir>]
+              [--format json|text]
+  hemodoc parse --profile <document|true_false|multiple_choice> --input <path>
+              [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>]
+              [--booklet <label>] [--split-offset N] [--lang en|pt]
+              [--format json|jsonl|md] [--out <path>] [--from-text] [--bpdf-bin <path>]
+  hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>]
+              [--out-dir <dir>] [--format json|jsonl|md] [--offline]
+              [--from-text] [--bpdf-bin <path>]
+
+Exit codes: 0 ok, 1 runtime error, 2 usage error
+"
+}
+
+/// Version line printed by `--version` / `-V` / `version`.
+pub fn version_line() -> str {
+    "hemodoc ${hemodoc.VERSION}"
+}
+
+priv fn is_help_flag(tok: str) -> bool {
+    tok == "--help" || tok == "-h"
+}
+
+priv fn is_help_cmd(tok: str) -> bool {
+    tok == "help" || is_help_flag(tok)
+}
+
+priv fn is_version_cmd(tok: str) -> bool {
+    tok == "--version" || tok == "-V" || tok == "version"
+}
+
+priv fn is_option(tok: str) -> bool {
+    tok != "-" && tok.starts_with("-")
+}
+
+priv fn take_value(args: Vec<str>, mut i: u64, flag: str) -> str fails { UsageError } {
+    i += 1
+    if i >= args.len() {
+        fail UsageError { message: "missing value for $flag" }
+    }
+    let v = args[i]
+    if v.is_empty() {
+        fail UsageError { message: "missing value for $flag" }
+    }
+    v.clone()
+}
+
+priv fn parse_count(raw: str, flag: str) -> u64 fails { UsageError } {
+    try { std.num.parse_u64(raw.trim())? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => {
+            fail UsageError { message: "invalid number for $flag: '$raw'" }
+        }
+    }
+}
+
+priv fn require_choice(flag: str, value: str, allowed: Vec<str>) -> str fails { UsageError } {
+    if allowed.contains(value) {
+        return value.clone()
+    }
+    fail UsageError { message: "invalid value for $flag: '$value'" }
+}
+
+priv fn take_choice(args: Vec<str>, mut i: u64, flag: str, allowed: Vec<str>) -> str fails { UsageError } {
+    require_choice(flag, take_value(args, mut i, flag)?, allowed)?
+}
+
+priv fn require_positional(path: str, command: str, what: str) -> str fails { UsageError } {
+    if path.is_empty() {
+        fail UsageError { message: "$command requires $what" }
+    }
+    path.clone()
+}
+
+priv fn reject_extra(path: str, tok: str) fails { UsageError } {
+    if !path.is_empty() {
+        fail UsageError { message: "unexpected argument: $tok" }
+    }
+}
+
+priv fn inspect_formats() -> Vec<str> {
+    ["json", "text"]
+}
+
+priv fn extract_formats() -> Vec<str> {
+    ["md", "json", "text"]
+}
+
+priv fn crawl_formats() -> Vec<str> {
+    ["json", "text"]
+}
+
+priv fn parse_formats() -> Vec<str> {
+    ["json", "jsonl", "md"]
+}
+
+priv fn profile_names() -> Vec<str> {
+    ["document", "true_false", "multiple_choice"]
+}
+
+priv fn lang_names() -> Vec<str> {
+    ["en", "pt"]
+}
+
+priv fn parse_inspect(rest: Vec<str>) -> Command fails { UsageError } {
+    let path: str = ""
+    let format: str = "text"
+    let i: u64 = 0
+    while i < rest.len() {
+        let tok = rest[i]
+        if is_help_flag(tok) {
+            return Command.Help
+        }
+        if tok == "--format" {
+            format = take_choice(rest, mut i, "--format", inspect_formats())?
+        } else if is_option(tok) {
+            fail UsageError { message: "unknown option: $tok" }
+        } else {
+            reject_extra(path, tok)?
+            path = tok.clone()
+        }
+        i += 1
+    }
+    Command.Inspect { path: require_positional(path, "inspect", "a file path")?, format }
+}
+
+priv fn parse_extract(rest: Vec<str>) -> Command fails { UsageError } {
+    let path: str = ""
+    let format: str = "md"
+    let out: str = ""
+    let from_text = false
+    let bpdf_bin: str = "bpdf"
+    let i: u64 = 0
+    while i < rest.len() {
+        let tok = rest[i]
+        if is_help_flag(tok) {
+            return Command.Help
+        }
+        if tok == "--format" {
+            format = take_choice(rest, mut i, "--format", extract_formats())?
+        } else if tok == "--out" {
+            out = take_value(rest, mut i, "--out")?
+        } else if tok == "--from-text" {
+            from_text = true
+        } else if tok == "--bpdf-bin" {
+            bpdf_bin = take_value(rest, mut i, "--bpdf-bin")?
+        } else if is_option(tok) {
+            fail UsageError { message: "unknown option: $tok" }
+        } else {
+            reject_extra(path, tok)?
+            path = tok.clone()
+        }
+        i += 1
+    }
+    Command.Extract {
+        path: require_positional(path, "extract", "a file path")?
+        format
+        out
+        from_text
+        bpdf_bin
+    }
+}
+
+priv fn parse_fetch(rest: Vec<str>) -> Command fails { UsageError } {
+    let url: str = ""
+    let out: str = ""
+    let require_pdf = false
+    let overwrite = false
+    let max_bytes: u64 = 0
+    let i: u64 = 0
+    while i < rest.len() {
+        let tok = rest[i]
+        if is_help_flag(tok) {
+            return Command.Help
+        }
+        if tok == "--out" {
+            out = take_value(rest, mut i, "--out")?
+        } else if tok == "--require-pdf" {
+            require_pdf = true
+        } else if tok == "--overwrite" {
+            overwrite = true
+        } else if tok == "--max-bytes" {
+            max_bytes = parse_count(take_value(rest, mut i, "--max-bytes")?, "--max-bytes")?
+        } else if is_option(tok) {
+            fail UsageError { message: "unknown option: $tok" }
+        } else {
+            reject_extra(url, tok)?
+            url = tok.clone()
+        }
+        i += 1
+    }
+    if url.is_empty() {
+        fail UsageError { message: "fetch requires a URL" }
+    }
+    if out.is_empty() {
+        fail UsageError { message: "fetch requires --out <path>" }
+    }
+    Command.Fetch { url, out, require_pdf, overwrite, max_bytes }
+}
+
+priv fn parse_crawl(rest: Vec<str>) -> Command fails { UsageError } {
+    let defaults = hemodoc.crawl.default_crawl_config()
+    let url: str = ""
+    let max_depth = defaults.max_depth
+    let max_pages = defaults.max_pages
+    let same_host = defaults.same_host_only
+    let path_prefix: str = ""
+    let pdf_only = false
+    let respect_robots = defaults.respect_robots
+    let download_dir: str = ""
+    let format: str = "json"
+    let i: u64 = 0
+    while i < rest.len() {
+        let tok = rest[i]
+        if is_help_flag(tok) {
+            return Command.Help
+        }
+        if tok == "--max-depth" {
+            max_depth = parse_count(take_value(rest, mut i, "--max-depth")?, "--max-depth")?
+        } else if tok == "--max-pages" {
+            max_pages = parse_count(take_value(rest, mut i, "--max-pages")?, "--max-pages")?
+        } else if tok == "--same-host" {
+            same_host = true
+        } else if tok == "--any-host" {
+            same_host = false
+        } else if tok == "--path-prefix" {
+            path_prefix = take_value(rest, mut i, "--path-prefix")?
+        } else if tok == "--pdf-only" {
+            pdf_only = true
+        } else if tok == "--no-robots" {
+            respect_robots = false
+        } else if tok == "--download-dir" {
+            download_dir = take_value(rest, mut i, "--download-dir")?
+        } else if tok == "--format" {
+            format = take_choice(rest, mut i, "--format", crawl_formats())?
+        } else if is_option(tok) {
+            fail UsageError { message: "unknown option: $tok" }
+        } else {
+            reject_extra(url, tok)?
+            url = tok.clone()
+        }
+        i += 1
+    }
+    Command.Crawl {
+        url: require_positional(url, "crawl", "a URL")?
+        max_depth
+        max_pages
+        same_host
+        path_prefix
+        pdf_only
+        respect_robots
+        download_dir
+        format
+    }
+}
+
+priv fn parse_parse(rest: Vec<str>) -> Command fails { UsageError } {
+    let profile: str = ""
+    let input_path: str = ""
+    let supplemental: str = ""
+    let answer_key: str = ""
+    let supplemental_key: str = ""
+    let booklet: str = ""
+    let split_offset: u64 = 0
+    let lang: str = "en"
+    let format: str = "json"
+    let out: str = ""
+    let from_text = false
+    let bpdf_bin: str = "bpdf"
+    let i: u64 = 0
+    while i < rest.len() {
+        let tok = rest[i]
+        if is_help_flag(tok) {
+            return Command.Help
+        }
+        if tok == "--profile" {
+            profile = take_choice(rest, mut i, "--profile", profile_names())?
+        } else if tok == "--input" {
+            input_path = take_value(rest, mut i, "--input")?
+        } else if tok == "--supplemental" {
+            supplemental = take_value(rest, mut i, "--supplemental")?
+        } else if tok == "--answer-key" {
+            answer_key = take_value(rest, mut i, "--answer-key")?
+        } else if tok == "--supplemental-key" {
+            supplemental_key = take_value(rest, mut i, "--supplemental-key")?
+        } else if tok == "--booklet" {
+            booklet = take_value(rest, mut i, "--booklet")?
+        } else if tok == "--split-offset" {
+            split_offset = parse_count(take_value(rest, mut i, "--split-offset")?, "--split-offset")?
+        } else if tok == "--lang" {
+            lang = take_choice(rest, mut i, "--lang", lang_names())?
+        } else if tok == "--format" {
+            format = take_choice(rest, mut i, "--format", parse_formats())?
+        } else if tok == "--out" {
+            out = take_value(rest, mut i, "--out")?
+        } else if tok == "--from-text" {
+            from_text = true
+        } else if tok == "--bpdf-bin" {
+            bpdf_bin = take_value(rest, mut i, "--bpdf-bin")?
+        } else if is_option(tok) {
+            fail UsageError { message: "unknown option: $tok" }
+        } else {
+            fail UsageError { message: "unexpected argument: $tok" }
+        }
+        i += 1
+    }
+    if profile.is_empty() {
+        fail UsageError { message: "parse requires --profile <document|true_false|multiple_choice>" }
+    }
+    if input_path.is_empty() {
+        fail UsageError { message: "parse requires --input <path>" }
+    }
+    if profile == "document" && format == "jsonl" {
+        fail UsageError { message: "parse --profile document does not support --format jsonl" }
+    }
+    Command.Parse {
+        profile
+        input_path
+        supplemental
+        answer_key
+        supplemental_key
+        booklet
+        split_offset
+        lang
+        format
+        out
+        from_text
+        bpdf_bin
+    }
+}
+
+priv fn parse_run(rest: Vec<str>) -> Command fails { UsageError } {
+    let manifest: str = ""
+    let job: str = ""
+    let profile: str = ""
+    let inbox_dir: str = "."
+    let out_dir: str = "."
+    let format: str = "json"
+    let offline = false
+    let from_text = false
+    let bpdf_bin: str = "bpdf"
+    let i: u64 = 0
+    while i < rest.len() {
+        let tok = rest[i]
+        if is_help_flag(tok) {
+            return Command.Help
+        }
+        if tok == "--manifest" {
+            manifest = take_value(rest, mut i, "--manifest")?
+        } else if tok == "--job" {
+            job = take_value(rest, mut i, "--job")?
+        } else if tok == "--profile" {
+            profile = take_value(rest, mut i, "--profile")?
+        } else if tok == "--inbox-dir" {
+            inbox_dir = take_value(rest, mut i, "--inbox-dir")?
+        } else if tok == "--out-dir" {
+            out_dir = take_value(rest, mut i, "--out-dir")?
+        } else if tok == "--format" {
+            format = take_choice(rest, mut i, "--format", parse_formats())?
+        } else if tok == "--offline" {
+            offline = true
+        } else if tok == "--from-text" {
+            from_text = true
+        } else if tok == "--bpdf-bin" {
+            bpdf_bin = take_value(rest, mut i, "--bpdf-bin")?
+        } else if is_option(tok) {
+            fail UsageError { message: "unknown option: $tok" }
+        } else {
+            fail UsageError { message: "unexpected argument: $tok" }
+        }
+        i += 1
+    }
+    if manifest.is_empty() {
+        fail UsageError { message: "run requires --manifest <path>" }
+    }
+    Command.Run {
+        manifest
+        job
+        profile
+        inbox_dir
+        out_dir
+        format
+        offline
+        from_text
+        bpdf_bin
+    }
+}
+
+priv fn rest_of(args: Vec<str>) -> Vec<str> {
+    if args.len() <= 1 {
+        return []
+    }
+    args.slice(1, args.len())
+}
+
+/// Parses CLI argv (no program name) into a `Command`. Never touches the network.
+pub fn parse_args(args: Vec<str>) -> Command fails { UsageError } {
+    if args.is_empty() {
+        fail UsageError { message: "missing command" }
+    }
+    let first = args[0]
+    if is_help_cmd(first) {
+        return Command.Help
+    }
+    if is_version_cmd(first) {
+        return Command.Version
+    }
+    let rest = rest_of(args)
+    if first == "inspect" {
+        parse_inspect(rest)?
+    } else if first == "extract" {
+        parse_extract(rest)?
+    } else if first == "fetch" {
+        parse_fetch(rest)?
+    } else if first == "crawl" {
+        parse_crawl(rest)?
+    } else if first == "parse" {
+        parse_parse(rest)?
+    } else if first == "run" {
+        parse_run(rest)?
+    } else if is_option(first) {
+        fail UsageError { message: "unknown option: $first" }
+    } else {
+        fail UsageError { message: "unknown command: $first" }
+    }
+}
+
+priv fn with_nl(body: str) -> str {
+    if body.is_empty() || body.ends_with("\n") {
+        body.clone()
+    } else {
+        "${body}\n"
+    }
+}
+
+priv fn ensure_parent(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = try { std.path.parent(path)? } catch {
+        NotFound { .. } => { return }
+    }
+    if !parent.is_empty() && parent != "." {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+}
+
+priv fn emit_text(out_path: str, body: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let text = with_nl(body)
+    let bytes = std.bytes.of_str(text)
+    if out_path.is_empty() {
+        std.sys.Stdio.write_out(bytes.view_of())?
+    } else {
+        ensure_parent(out_path)?
+        std.sys.Fs.write_atomic(out_path, bytes.view_of())?
+    }
+}
+
+priv fn wrap_io(path: str, err: std.sys.IoError) -> RuntimeError {
+    RuntimeError { message: "failed to read '$path': $err" }
+}
+
+priv fn wrap_write(path: str, err: std.sys.IoError) -> RuntimeError {
+    RuntimeError { message: "failed to write '$path': $err" }
+}
+
+priv fn format_pdf_info_text(info: hemodoc.pdf.PdfInfo, source: str) -> str {
+    let enc = if info.is_encrypted { "yes" } else { "no" }
+    let uni = if info.has_tounicode { "yes" } else { "no" }
+    "source: $source\nbytes: ${info.byte_size}\npdf_version: ${info.pdf_version}\nencrypted: $enc\nestimated_pages: ${info.estimated_pages}\ntounicode: $uni"
+}
+
+priv fn format_crawl_text(res: hemodoc.crawl.CrawlResult) -> str {
+    let out: str = "seed: ${res.seed_url}\n"
+    out.push("visited: ${res.visited_pages.len()}\n")
+    out.push("pdfs: ${res.pdf_urls.len()}\n")
+    out.push("links: ${res.discovered_links.len()}\n")
+    out.push("errors: ${res.errors.len()}\n")
+    for i in 0..res.visited_pages.len() {
+        out.push("page: ${res.visited_pages[i]}\n")
+    }
+    for i in 0..res.pdf_urls.len() {
+        out.push("pdf: ${res.pdf_urls[i]}\n")
+    }
+    for i in 0..res.errors.len() {
+        out.push("error: ${res.errors[i]}\n")
+    }
+    out
+}
+
+priv fn url_filename(url: str) -> str {
+    let cut = url.len()
+    let hit = for i in 0..url.len() {
+        let b = url.byte(i)
+        if b == '?' || b == '#' {
+            break i
+        }
+    } else {
+        url.len()
+    }
+    cut = hit
+    let path = if cut == url.len() { url.clone() } else { url[0..cut].clone() }
+    let last: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' {
+            last = i + 1
+        }
+    }
+    if last >= path.len() {
+        "download.pdf"
+    } else {
+        let name = path[last..path.len()].clone()
+        if name.is_empty() { "download.pdf" } else { name }
+    }
+}
+
+priv fn path_basename(path: str) -> str {
+    let last: u64 = 0
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        if b == '/' || b == '\\' {
+            last = i + 1
+        }
+    }
+    if last >= path.len() {
+        ""
+    } else if last == 0 {
+        path.clone()
+    } else {
+        path[last..path.len()].clone()
+    }
+}
+
+priv fn path_stem(path: str) -> str {
+    let base = path_basename(path)
+    let dot = for i in 0..base.len() {
+        if base.byte(i) == '.' && i > 0 {
+            break i
+        }
+    } else {
+        base.len()
+    }
+    if dot == 0 || dot >= base.len() {
+        if base.is_empty() { "assessment" } else { base.clone() }
+    } else {
+        base[0..dot].clone()
+    }
+}
+
+priv fn format_ext(format: str) -> str {
+    if format == "jsonl" {
+        "jsonl"
+    } else if format == "md" {
+        "md"
+    } else {
+        "json"
+    }
+}
+
+priv fn cmd_inspect(path: str, format: str) needs { std.sys.Fs, std.sys.Stdio } fails { RuntimeError, std.sys.IoError } {
+    let bytes = try { std.sys.Fs.read(path)? } catch {
+        err => fail wrap_io(path, err)
+    }
+    let info = try { hemodoc.pdf.inspect_pdf_bytes(bytes.view_of())? } catch {
+        hemodoc.pdf.PdfError { message } => fail RuntimeError { message }
+    }
+    if format == "json" {
+        emit_text("", hemodoc.export.encode_pdf_info_json(info, path))?
+    } else {
+        emit_text("", format_pdf_info_text(info, path))?
+    }
+}
+
+priv fn load_document(path: str) -> hemodoc.doc.Document needs { hemodoc.pdf.PdfExtractor } fails { RuntimeError } {
+    try { hemodoc.doc.extract_document(path, hemodoc.doc.default_noise_rules())? } catch {
+        hemodoc.pdf.PdfError { message } => fail RuntimeError { message }
+    }
+}
+
+priv fn load_raw_text(path: str) -> str needs { hemodoc.pdf.PdfExtractor } fails { RuntimeError } {
+    try { hemodoc.pdf.PdfExtractor.extract_text(path)? } catch {
+        hemodoc.pdf.PdfError { message } => fail RuntimeError { message }
+    }
+}
+
+priv fn cmd_extract(path: str, format: str, out: str, from_text: bool, bpdf_bin: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError } {
+    let doc = if from_text {
+        provide { hemodoc.pdf.PdfExtractor.PlainText } {
+            load_document(path)?
+        }
+    } else {
+        provide { hemodoc.pdf.PdfExtractor.BpdfCli(bpdf_bin) } {
+            load_document(path)?
+        }
+    }
+    let body = if format == "json" {
+        hemodoc.export.encode_document_json(doc)
+    } else if format == "text" {
+        doc.full_text.clone()
+    } else {
+        hemodoc.export.encode_document_markdown(doc)
+    }
+    try { emit_text(out, body)? } catch {
+        err => fail wrap_write(out, err)
+    }
+}
+
+priv fn fetch_config(max_bytes: u64) -> hemodoc.fetch.FetchConfig {
+    let cfg = hemodoc.fetch.default_fetch_config()
+    if max_bytes != 0 {
+        cfg.max_body_bytes = max_bytes
+    }
+    cfg
+}
+
+priv fn cmd_fetch(url: str, out: str, require_pdf: bool, overwrite: bool, max_bytes: u64) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError, std.sys.IoError } {
+    let cfg = fetch_config(max_bytes)
+    let wrote = provide { hemodoc.fetch.HttpTransport.CurlCli } {
+        try { hemodoc.fetch.download_file(url, out, require_pdf, overwrite, cfg)? } catch {
+            hemodoc.fetch.FetchError { message } => fail RuntimeError { message }
+        }
+    }
+    if wrote {
+        emit_text("", "downloaded: $out")?
+    } else {
+        emit_text("", "skipped existing: $out")?
+    }
+}
+
+priv fn cmd_crawl(
+    url: str,
+    max_depth: u64,
+    max_pages: u64,
+    same_host: bool,
+    path_prefix: str,
+    pdf_only: bool,
+    respect_robots: bool,
+    download_dir: str,
+    format: str
+) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError, std.sys.IoError } {
+    let cfg = hemodoc.crawl.default_crawl_config()
+    cfg.max_depth = max_depth
+    cfg.max_pages = max_pages
+    cfg.same_host_only = same_host
+    cfg.path_prefix = path_prefix.clone()
+    cfg.pdf_only = pdf_only
+    cfg.respect_robots = respect_robots
+    provide { hemodoc.fetch.HttpTransport.CurlCli } {
+        let res = try { hemodoc.crawl.crawl(url, cfg)? } catch {
+            hemodoc.fetch.FetchError { message } => fail RuntimeError { message }
+        }
+        if !download_dir.is_empty() {
+            try { std.sys.Fs.make_dir_all(download_dir)? } catch {
+                err => fail RuntimeError { message: "failed to create download dir '$download_dir': $err" }
+            }
+            for i in 0..res.pdf_urls.len() {
+                let pdf_url = res.pdf_urls[i]
+                let dest = std.path.join(download_dir, url_filename(pdf_url))
+                try {
+                    let _ = hemodoc.fetch.download_file(pdf_url, dest, true, false, cfg.fetch)?
+                } catch {
+                    hemodoc.fetch.FetchError { message } => {
+                        res.errors.push("download '$pdf_url': $message")
+                    }
+                }
+            }
+        }
+        let body = if format == "text" {
+            format_crawl_text(res)
+        } else {
+            hemodoc.export.encode_crawl_result_json(res)
+        }
+        emit_text("", body)?
+    }
+}
+
+priv fn parse_key_file(path: str, booklet: str, cfg: hemodoc.structured.types.ParseConfig) -> hemodoc.structured.types.AnswerKey needs { hemodoc.pdf.PdfExtractor } fails { RuntimeError } {
+    let text = load_raw_text(path)?
+    hemodoc.structured.answer_key.parse_answer_key(
+        text,
+        hemodoc.structured.answer_key.KeyLayout.Auto,
+        booklet,
+        cfg.option_keys,
+        cfg.void_tokens
+    )
+}
+
+priv fn optional_key(path: str, booklet: str, cfg: hemodoc.structured.types.ParseConfig) -> Option<hemodoc.structured.types.AnswerKey> needs { hemodoc.pdf.PdfExtractor } fails { RuntimeError } {
+    if path.is_empty() {
+        .None
+    } else {
+        .Some(parse_key_file(path, booklet, cfg)?)
+    }
+}
+
+priv fn finish_parsed(a: hemodoc.structured.types.Assessment) -> hemodoc.structured.types.Assessment needs { hemodoc.structured.classifier.ItemClassifier, std.sys.Stdio } {
+    let classified = hemodoc.structured.classifier.classify_assessment(a)
+    for i in 0..classified.warnings.len() {
+        std.sys.Stdio.eprintln("warning: ${classified.warnings[i]}")
+    }
+    for i in 0..classified.errors.len() {
+        std.sys.Stdio.eprintln("error: ${classified.errors[i]}")
+    }
+    let issues = hemodoc.structured.types.validate_assessment(classified)
+    for i in 0..issues.len() {
+        std.sys.Stdio.eprintln("warning: ${issues[i].field}: ${issues[i].message}")
+    }
+    classified
+}
+
+priv fn encode_assessment_body(a: hemodoc.structured.types.Assessment, format: str) -> str {
+    if format == "jsonl" {
+        hemodoc.export.encode_assessment_jsonl(a)
+    } else if format == "md" {
+        hemodoc.export.encode_assessment_markdown(a)
+    } else {
+        hemodoc.export.encode_assessment_json(a)
+    }
+}
+
+priv fn encode_document_body(doc: hemodoc.doc.Document, format: str) -> str {
+    if format == "md" {
+        hemodoc.export.encode_document_markdown(doc)
+    } else {
+        hemodoc.export.encode_document_json(doc)
+    }
+}
+
+priv fn run_parse_body(spec: ParseSpec) needs { hemodoc.pdf.PdfExtractor, std.sys.Fs, std.sys.Stdio } fails { RuntimeError } {
+    if spec.profile == "document" {
+        let doc = load_document(spec.input_path)?
+        try { emit_text(spec.out, encode_document_body(doc, spec.format))? } catch {
+            err => fail wrap_write(spec.out, err)
+        }
+        return
+    }
+    let prefix = path_stem(spec.input_path)
+    let cfg = if spec.profile == "true_false" {
+        if spec.lang == "pt" {
+            hemodoc.structured.types.portuguese_tf_config(prefix)
+        } else {
+            hemodoc.structured.types.default_tf_config(prefix)
+        }
+    } else {
+        hemodoc.structured.types.default_mc_config(prefix)
+    }
+    let primary = load_document(spec.input_path)?
+    let extra = if spec.supplemental.is_empty() {
+        ""
+    } else {
+        load_document(spec.supplemental)?.full_text
+    }
+    let key = optional_key(spec.answer_key, spec.booklet, cfg)?
+    let key2 = optional_key(spec.supplemental_key, spec.booklet, cfg)?
+    let parsed = if spec.profile == "true_false" {
+        if extra.is_empty() {
+            hemodoc.structured.true_false.parse_true_false(primary.full_text, key, cfg)
+        } else {
+            hemodoc.structured.true_false.parse_true_false_split(primary.full_text, extra, key, cfg)
+        }
+    } else if extra.is_empty() {
+        hemodoc.structured.multiple_choice.parse_multiple_choice(primary.full_text, key, cfg)
+    } else {
+        hemodoc.structured.multiple_choice.parse_multiple_choice_split(primary.full_text, key, extra, key2, spec.split_offset, cfg)
+    }
+    let finished = provide { hemodoc.structured.classifier.ItemClassifier.Noop } {
+        finish_parsed(parsed)
+    }
+    try { emit_text(spec.out, encode_assessment_body(finished, spec.format))? } catch {
+        err => fail wrap_write(spec.out, err)
+    }
+}
+
+priv fn cmd_parse(spec: ParseSpec) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError } {
+    if spec.from_text {
+        provide { hemodoc.pdf.PdfExtractor.PlainText } {
+            run_parse_body(spec)?
+        }
+    } else {
+        provide { hemodoc.pdf.PdfExtractor.BpdfCli(spec.bpdf_bin) } {
+            run_parse_body(spec)?
+        }
+    }
+}
+
+priv fn job_parse_config(job: hemodoc.manifest.Job) -> hemodoc.structured.types.ParseConfig {
+    if job.profile == "multiple_choice" {
+        hemodoc.structured.types.default_mc_config(job.id)
+    } else {
+        hemodoc.structured.types.default_tf_config(job.id)
+    }
+}
+
+priv fn encode_job_body(out: hemodoc.pipeline.JobOutput, format: str) -> str fails { RuntimeError } {
+    if out.document is .Some(doc) {
+        return encode_document_body(doc, format)
+    }
+    if out.assessment is .Some(a) {
+        return encode_assessment_body(a, format)
+    }
+    fail RuntimeError { message: "job '${out.job_id}' produced no document or assessment" }
+}
+
+priv fn run_one_job(
+    job: hemodoc.manifest.Job,
+    inbox_dir: str,
+    out_dir: str,
+    format: str,
+    mode: hemodoc.pipeline.InputMode
+) needs { hemodoc.pdf.PdfExtractor, hemodoc.structured.classifier.ItemClassifier, std.sys.Fs, std.sys.Stdio } fails { RuntimeError, std.sys.IoError } {
+    let noise = hemodoc.doc.default_noise_rules()
+    let cfg = job_parse_config(job)
+    let result = try { hemodoc.pipeline.run_job(job, inbox_dir, mode, noise, cfg)? } catch {
+        hemodoc.pipeline.PipelineError { message } => fail RuntimeError { message }
+    }
+    for i in 0..result.warnings.len() {
+        std.sys.Stdio.eprintln("warning: job ${result.job_id}: ${result.warnings[i]}")
+    }
+    let body = encode_job_body(result, format)?
+    let dest = std.path.join(out_dir, "${job.id}.${format_ext(format)}")
+    try { emit_text(dest, body)? } catch {
+        err => fail wrap_write(dest, err)
+    }
+    emit_text("", "job ${job.id}: wrote $dest")?
+}
+
+priv fn cmd_run(spec: RunSpec) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError, std.sys.IoError } {
+    let json_text = try { std.sys.Fs.read_text(spec.manifest)? } catch {
+        std.sys.IoError { kind, path } => fail RuntimeError { message: "failed to read '${spec.manifest}': $kind ($path)" }
+        std.Malformed { .. } => fail RuntimeError { message: "manifest '${spec.manifest}' is not valid UTF-8" }
+    }
+    let manifest = try { hemodoc.manifest.parse_manifest(json_text)? } catch {
+        hemodoc.manifest.ManifestError { message } => fail RuntimeError { message }
+    }
+    let jobs = hemodoc.manifest.filter_jobs(manifest, spec.job, spec.profile)
+    if jobs.is_empty() {
+        fail RuntimeError { message: "no jobs matched the given filters" }
+    }
+    try { std.sys.Fs.make_dir_all(spec.out_dir)? } catch {
+        err => fail RuntimeError { message: "failed to create output dir '${spec.out_dir}': $err" }
+    }
+    let fetch_cfg = hemodoc.fetch.default_fetch_config()
+    let mode = if spec.from_text { hemodoc.pipeline.InputMode.Text } else { hemodoc.pipeline.InputMode.Pdf }
+    let fetch_failed = false
+    for i in 0..jobs.len() {
+        let job = jobs[i]
+        let summary = if spec.offline {
+            provide { hemodoc.fetch.HttpTransport.Unavailable } {
+                hemodoc.pipeline.fetch_job_files(job, spec.inbox_dir, true, fetch_cfg)
+            }
+        } else {
+            provide { hemodoc.fetch.HttpTransport.CurlCli } {
+                hemodoc.pipeline.fetch_job_files(job, spec.inbox_dir, false, fetch_cfg)
+            }
+        }
+        if !summary.errors.is_empty() {
+            fetch_failed = true
+            for e in 0..summary.errors.len() {
+                std.sys.Stdio.eprintln("error: ${summary.errors[e]}")
+            }
+            continue
+        }
+        if spec.from_text {
+            provide { hemodoc.pdf.PdfExtractor.PlainText, hemodoc.structured.classifier.ItemClassifier.Noop } {
+                run_one_job(job, spec.inbox_dir, spec.out_dir, spec.format, mode)?
+            }
+        } else {
+            provide { hemodoc.pdf.PdfExtractor.BpdfCli(spec.bpdf_bin), hemodoc.structured.classifier.ItemClassifier.Noop } {
+                run_one_job(job, spec.inbox_dir, spec.out_dir, spec.format, mode)?
+            }
+        }
+    }
+    if fetch_failed {
+        fail RuntimeError { message: "one or more jobs failed to fetch required files" }
+    }
+}
+
+priv fn dispatch(cmd: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError, std.sys.IoError } {
+    match cmd {
+        Command.Help => {
+            emit_text("", usage_text())?
+            0
+        }
+        Command.Version => {
+            emit_text("", version_line())?
+            0
+        }
+        Command.Inspect { path, format } => {
+            cmd_inspect(path, format)?
+            0
+        }
+        Command.Extract { path, format, out, from_text, bpdf_bin } => {
+            cmd_extract(path, format, out, from_text, bpdf_bin)?
+            0
+        }
+        Command.Fetch { url, out, require_pdf, overwrite, max_bytes } => {
+            cmd_fetch(url, out, require_pdf, overwrite, max_bytes)?
+            0
+        }
+        Command.Crawl { url, max_depth, max_pages, same_host, path_prefix, pdf_only, respect_robots, download_dir, format } => {
+            cmd_crawl(url, max_depth, max_pages, same_host, path_prefix, pdf_only, respect_robots, download_dir, format)?
+            0
+        }
+        Command.Parse { profile, input_path, supplemental, answer_key, supplemental_key, booklet, split_offset, lang, format, out, from_text, bpdf_bin } => {
+            cmd_parse(ParseSpec {
+                profile: profile.clone()
+                input_path: input_path.clone()
+                supplemental: supplemental.clone()
+                answer_key: answer_key.clone()
+                supplemental_key: supplemental_key.clone()
+                booklet: booklet.clone()
+                split_offset
+                lang: lang.clone()
+                format: format.clone()
+                out: out.clone()
+                from_text
+                bpdf_bin: bpdf_bin.clone()
+            })?
+            0
+        }
+        Command.Run { manifest, job, profile, inbox_dir, out_dir, format, offline, from_text, bpdf_bin } => {
+            cmd_run(RunSpec {
+                manifest: manifest.clone()
+                job: job.clone()
+                profile: profile.clone()
+                inbox_dir: inbox_dir.clone()
+                out_dir: out_dir.clone()
+                format: format.clone()
+                offline
+                from_text
+                bpdf_bin: bpdf_bin.clone()
+            })?
+            0
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } {
+    let args = std.os.args()
+    let cmd = try { parse_args(args)? } catch {
+        UsageError { message } => {
+            std.sys.Stdio.eprintln("error: $message")
+            std.sys.Stdio.eprintln("")
+            std.sys.Stdio.eprintln(usage_text())
+            return 2
+        }
+    }
+    try { dispatch(cmd)? } catch {
+        RuntimeError { message } => {
+            std.sys.Stdio.eprintln("error: $message")
+            1
+        }
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("error: $kind ($path)")
+            1
+        }
+    }
 }
