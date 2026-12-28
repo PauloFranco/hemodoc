@@ -1,0 +1,139 @@
+/// Minimal RFC 8259 JSON helpers on top of `std.json.Value`.
+namespace hemodoc.json
+
+priv fn push_hex_digit(mut out: str, nibble: u8) {
+    let n = nibble & 0x0F
+    let d: u8 = if n < 10 { '0' + n } else { 'a' + (n - 10) }
+    std.text.push_byte(mut out, d & 0x7F)
+}
+
+/// Appends a quoted RFC 8259 JSON string. Valid multi-byte UTF-8 is copied unchanged.
+pub fn push_json_string(mut out: str, s: str) {
+    std.text.push_byte(mut out, '"')
+    let len = s.len()
+    for i in 0..len {
+        let b = s.byte(i)
+        if b == '"' {
+            out.push("\\\"")
+        } else if b == '\\' {
+            out.push("\\\\")
+        } else if b == '\n' {
+            out.push("\\n")
+        } else if b == '\r' {
+            out.push("\\r")
+        } else if b == '\t' {
+            out.push("\\t")
+        } else if b == 0x08 {
+            out.push("\\b")
+        } else if b == 0x0C {
+            out.push("\\f")
+        } else if b < 0x20 {
+            out.push("\\u00")
+            push_hex_digit(mut out, (b >> 4) & 0x0F)
+            push_hex_digit(mut out, b & 0x0F)
+        } else if b < 0x80 {
+            std.text.push_byte(mut out, b)
+        } else if s.is_char_boundary(i) {
+            let dec = std.text.decode_char(s, i)
+            std.text.push_scalar(mut out, dec.c)
+        }
+    }
+    std.text.push_byte(mut out, '"')
+}
+
+/// Appends `"key":"value"`, prefixed with a comma when `comma` is true.
+pub fn push_kv_str(mut out: str, key: str, value: str, comma: bool) {
+    if comma {
+        out.push(",")
+    }
+    push_json_string(mut out, key)
+    out.push(":")
+    push_json_string(mut out, value)
+}
+
+/// Appends `"key":<u64>`, prefixed with a comma when `comma` is true.
+pub fn push_kv_u64(mut out: str, key: str, value: u64, comma: bool) {
+    if comma {
+        out.push(",")
+    }
+    push_json_string(mut out, key)
+    out.push(":")
+    std.text.push_u64(mut out, value)
+}
+
+/// Appends `"key":true|false`, prefixed with a comma when `comma` is true.
+pub fn push_kv_bool(mut out: str, key: str, value: bool, comma: bool) {
+    if comma {
+        out.push(",")
+    }
+    push_json_string(mut out, key)
+    out.push(":")
+    out.push(if value { "true" } else { "false" })
+}
+
+/// Appends a JSON array of strings.
+pub fn push_str_array(mut out: str, items: Vec<str>) {
+    out.push("[")
+    for i in 0..items.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_json_string(mut out, items[i])
+    }
+    out.push("]")
+}
+
+priv fn child_of(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    try { .Some(v.get(key)?) } catch {
+        NotFound { .. } => .None
+    }
+}
+
+/// Reads a string field, or `""` when missing or not a string.
+pub fn val_str(v: std.json.Value, key: str) -> str {
+    let child = child_of(v, key)
+    if child is .Some(c) {
+        return c.as_str() ?? ""
+    }
+    ""
+}
+
+/// Reads a u64 field, or `0` when missing or not an integer.
+pub fn val_u64(v: std.json.Value, key: str) -> u64 {
+    let child = child_of(v, key)
+    if child is .Some(c) {
+        return c.as_u64() ?? 0
+    }
+    0
+}
+
+/// Reads a bool field, or `false` when missing or not a bool.
+pub fn val_bool(v: std.json.Value, key: str) -> bool {
+    let child = child_of(v, key)
+    if child is .Some(c) {
+        return c.as_bool() ?? false
+    }
+    false
+}
+
+/// Reads a string array field. Non-string elements are skipped. Missing yields `[]`.
+pub fn val_str_vec(v: std.json.Value, key: str) -> Vec<str> {
+    let child = child_of(v, key)
+    let .Some(c) = child else { return [] }
+    let out: Vec<str> = []
+    if c.is_array() {
+        for i in 0..c.len() {
+            let item = try { c.at(i)? } catch {
+                NotFound { .. } => continue
+            }
+            if item.as_str() is .Some(s) {
+                out.push(s)
+            }
+        }
+        return out
+    }
+    if c.as_str() is .Some(s) {
+        out.push(s)
+    }
+    out
+}

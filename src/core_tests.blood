@@ -1,0 +1,506 @@
+/// Offline VM-safe tests for hemodoc core I/O, PDF, document, fetch, and crawl modules.
+namespace hemodoc.core_tests
+
+priv fn replacement_sample() -> str {
+    let s: str = "bad "
+    std.text.push_scalar(mut s, 0xFFFD)
+    s.push(" char")
+    s
+}
+
+priv fn ansi_sample() -> str {
+    let s: str = "ok "
+    std.text.push_byte(mut s, 0x1B)
+    s.push("[31mRED")
+    std.text.push_byte(mut s, 0x1B)
+    s.push("[0m!")
+    s
+}
+
+priv fn html_response(body: str) -> hemodoc.fetch.HttpResponse {
+    hemodoc.fetch.HttpResponse {
+        status: 200
+        content_type: "text/html; charset=utf-8"
+        location: ""
+        body: std.bytes.of_str(body)
+    }
+}
+
+priv fn pdf_response() -> hemodoc.fetch.HttpResponse {
+    hemodoc.fetch.HttpResponse {
+        status: 200
+        content_type: "application/pdf"
+        location: ""
+        body: std.bytes.of_str("%PDF-1.7\n%mock\n")
+    }
+}
+
+priv fn redirect_response(location: str) -> hemodoc.fetch.HttpResponse {
+    hemodoc.fetch.HttpResponse {
+        status: 302
+        content_type: ""
+        location: location.clone()
+        body: []
+    }
+}
+
+priv fn ok_validate(url: str) -> bool {
+    try { let _ = hemodoc.fetch.validate_url(url)?; true } catch {
+        hemodoc.fetch.FetchError { .. } => false
+    }
+}
+
+priv layer TestPdfStub: hemodoc.pdf.PdfExtractor {
+    fn extract_text(_path: str) -> str fails { hemodoc.pdf.PdfError } {
+        "stub text"
+    }
+}
+
+priv layer TestPdfMap: hemodoc.pdf.PdfExtractor {
+    fn extract_text(path: str) -> str fails { hemodoc.pdf.PdfError } {
+        if path == "hit.pdf" {
+            return "from map"
+        }
+        fail hemodoc.pdf.PdfError { message: "no stub text for path '$path'" }
+    }
+}
+
+priv layer TestDocStub: hemodoc.pdf.PdfExtractor {
+    fn extract_text(_path: str) -> str fails { hemodoc.pdf.PdfError } {
+        "# Extracted\nHello page"
+    }
+}
+
+priv layer TestRedirectMeta: hemodoc.fetch.HttpTransport {
+    fn get(_url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        redirect_response("http://169.254.169.254/latest/meta-data/")
+    }
+}
+
+priv layer TestRedirectLoop: hemodoc.fetch.HttpTransport {
+    fn get(_url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        redirect_response("https://example.com/loop")
+    }
+}
+
+priv layer TestOversizeBody: hemodoc.fetch.HttpTransport {
+    fn get(_url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        hemodoc.fetch.HttpResponse {
+            status: 200
+            content_type: "text/plain"
+            location: ""
+            body: std.bytes.of_str("abcdef")
+        }
+    }
+}
+
+priv layer TestHtmlBody: hemodoc.fetch.HttpTransport {
+    fn get(_url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        html_response("<html>nope</html>")
+    }
+}
+
+priv layer TestPdfBody: hemodoc.fetch.HttpTransport {
+    fn get(_url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        pdf_response()
+    }
+}
+
+priv layer TestCrawlGraph: hemodoc.fetch.HttpTransport {
+    fn get(url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        if url == "https://example.com/robots.txt" {
+            return html_response("User-agent: *\nDisallow: /hidden\n")
+        }
+        if url == "https://example.com/" {
+            return html_response("<a href=\"/p1\">One</a><a href=\"/p2\">Two</a><a href=\"/file.pdf\">PDF</a><a href=\"https://other.com/x\">Off</a><a href=\"/hidden/x\">Hid</a><a href=\"/docs/a\">Docs</a>")
+        }
+        if url == "https://example.com/p1" {
+            return html_response("<a href=\"/p1\">Dup</a><a href=\"/p3\">Three</a>")
+        }
+        if url == "https://example.com/p2" {
+            return html_response("<a href=\"/file.pdf\">Again</a>")
+        }
+        if url == "https://example.com/p3" {
+            return html_response("leaf")
+        }
+        if url == "https://example.com/docs/a" {
+            return html_response("<a href=\"/docs/b.pdf\">Doc PDF</a>")
+        }
+        if url == "https://example.com/file.pdf" {
+            return pdf_response()
+        }
+        if url == "https://other.com/x" {
+            return html_response("off host")
+        }
+        fail hemodoc.fetch.FetchError { message: "no mock route for '$url'" }
+    }
+}
+
+priv layer TestCrawlPages: hemodoc.fetch.HttpTransport {
+    fn get(url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        if url == "https://example.com/robots.txt" {
+            return html_response("User-agent: *\nDisallow:\n")
+        }
+        if url == "https://example.com/" {
+            return html_response("<a href=\"/p1\">One</a><a href=\"/p2\">Two</a><a href=\"/p3\">Three</a>")
+        }
+        if url == "https://example.com/p1" {
+            return html_response("1")
+        }
+        if url == "https://example.com/p2" {
+            return html_response("2")
+        }
+        if url == "https://example.com/p3" {
+            return html_response("3")
+        }
+        fail hemodoc.fetch.FetchError { message: "no mock route for '$url'" }
+    }
+}
+
+priv layer TestCrawlPrefix: hemodoc.fetch.HttpTransport {
+    fn get(url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        if url == "https://example.com/robots.txt" {
+            return html_response("")
+        }
+        if url == "https://example.com/" {
+            return html_response("<a href=\"/docs/a\">A</a><a href=\"/other/b\">B</a><a href=\"/docs/x.pdf\">P</a>")
+        }
+        if url == "https://example.com/docs/a" {
+            return html_response("docs")
+        }
+        if url == "https://example.com/other/b" {
+            return html_response("other")
+        }
+        fail hemodoc.fetch.FetchError { message: "no mock route for '$url'" }
+    }
+}
+
+test "text: diacritic slugify, cap, trailing dash, UTF-8 count, U+FFFD, sanitize, newlines, split_ws" {
+    assert hemodoc.text.slugify("Língua Portuguesa — Acentuação!") == "lingua-portuguesa-acentuacao"
+    assert hemodoc.text.slugify("ÁÉÍÓÚ áéíóú çãõ") == "aeiou-aeiou-cao"
+    let long_input = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbb-ccc"
+    let slug = hemodoc.text.slugify(long_input)
+    assert slug.len() <= 120
+    assert slug.byte(slug.len() - 1) != '-'
+    assert hemodoc.text.is_valid_slug(slug, 120)
+    assert hemodoc.text.slugify_capped("Hello World!", 5) == "hello"
+    assert hemodoc.text.slugify_capped("hi---", 20) == "hi"
+    assert !hemodoc.text.is_valid_slug("Hello", 120)
+    assert !hemodoc.text.is_valid_slug("trailing-", 120)
+    assert !hemodoc.text.is_valid_slug("", 120)
+    assert hemodoc.text.char_count("ação") == 4
+    assert hemodoc.text.char_count("abc") == 3
+    assert hemodoc.text.has_replacement_char(replacement_sample())
+    assert !hemodoc.text.has_replacement_char("clean")
+    assert hemodoc.text.sanitize_one_line(ansi_sample()) == "ok RED!"
+    assert hemodoc.text.sanitize_one_line("a \t \n  b") == "a b"
+    assert hemodoc.text.normalize_newlines("a\r\nb\rc") == "a\nb\nc"
+    let parts = hemodoc.text.split_ws("  one\ttwo  three  ")
+    assert parts.len() == 3
+    assert parts[0] == "one"
+    assert parts[1] == "two"
+    assert parts[2] == "three"
+    assert hemodoc.text.is_pure_digits("42")
+    assert !hemodoc.text.is_pure_digits("4 2")
+    assert hemodoc.text.trim_punct("(hello.)") == "hello"
+    assert hemodoc.text.fold_upper_ascii("ação") == "ACAO"
+}
+
+test "json: escaping quotes, backslashes, controls, Portuguese UTF-8, and Value round-trip" {
+    let payload = "Trecho \"citado\" com barra \\ e\nnova linha — ação, coração."
+    let obj: str = "{"
+    hemodoc.json.push_kv_str(mut obj, "stem", payload, false)
+    hemodoc.json.push_kv_u64(mut obj, "n", 7, true)
+    hemodoc.json.push_kv_bool(mut obj, "ok", true, true)
+    obj.push(",\"tags\":")
+    hemodoc.json.push_str_array(mut obj, ["ação", "quote\"x"])
+    obj.push("}")
+    assert obj.contains("\\\"citado\\\"")
+    assert obj.contains("\\\\")
+    assert obj.contains("\\n")
+    assert obj.contains("ação, coração.")
+    let parsed = std.json.Value.parse(obj)?
+    assert parsed.is_object()
+    assert hemodoc.json.val_str(parsed, "stem").contains("ação, coração.")
+    assert hemodoc.json.val_u64(parsed, "n") == 7
+    assert hemodoc.json.val_bool(parsed, "ok")
+    let tags = hemodoc.json.val_str_vec(parsed, "tags")
+    assert tags.len() == 2
+    assert tags[0] == "ação"
+    assert hemodoc.json.val_str(parsed, "missing") == ""
+    assert hemodoc.json.val_u64(parsed, "missing") == 0
+    assert !hemodoc.json.val_bool(parsed, "missing")
+}
+
+test "pdf: magic, inspect version/encrypt/pages/ToUnicode, Stub and MapStub" {
+    let pdf = std.bytes.of_str("%PDF-1.7\n1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type /Pages /Count 1 /Kids [3 0 R]>>\nendobj\n3 0 obj\n<</Type /Page /Parent 2 0 R /ToUnicode 9 0 R>>\nendobj\n")
+    assert hemodoc.pdf.has_pdf_magic(pdf.view_of())
+    let info = hemodoc.pdf.inspect_pdf_bytes(pdf.view_of())?
+    assert info.pdf_version == "1.7"
+    assert !info.is_encrypted
+    assert info.estimated_pages == 1
+    assert info.has_tounicode
+    assert info.byte_size == pdf.len()
+
+    let enc = std.bytes.of_str("%PDF-1.4\n/Encrypt 5 0 R\n/Type /Pages\n")
+    let einfo = hemodoc.pdf.inspect_pdf_bytes(enc.view_of())?
+    assert einfo.is_encrypted
+    assert einfo.estimated_pages == 0
+    assert !einfo.has_tounicode
+
+    let html = std.bytes.of_str("<!DOCTYPE html>")
+    assert !hemodoc.pdf.has_pdf_magic(html.view_of())
+    let empty: Vec<u8> = []
+    assert !hemodoc.pdf.has_pdf_magic(empty.view_of())
+    let bad = try { let _ = hemodoc.pdf.inspect_pdf_bytes(html.view_of())?; false } catch {
+        hemodoc.pdf.PdfError { .. } => true
+    }
+    assert bad
+
+    provide { TestPdfStub } {
+        assert hemodoc.pdf.PdfExtractor.extract_text("any.pdf")? == "stub text"
+    }
+    provide { TestPdfMap } {
+        assert hemodoc.pdf.PdfExtractor.extract_text("hit.pdf")? == "from map"
+        let missing = try { let _ = hemodoc.pdf.PdfExtractor.extract_text("miss.pdf")?; false } catch {
+            hemodoc.pdf.PdfError { message } => message.contains("miss.pdf")
+        }
+        assert missing
+    }
+}
+
+test "doc: form-feed pages, noise rules, U+FFFD warning, headings, extract_document stub" {
+    let raw: str = "# Title One\nKeep this\nNOISE\nSkipPrefix rest\ncontains-needle here\n12\n• bullet item\n"
+    std.text.push_byte(mut raw, 0x0C)
+    raw.push("INTRODUCTION\nBody of intro\n1. Next Section\nSection body")
+    raw.push(replacement_sample())
+    let rules = hemodoc.doc.NoiseRules {
+        exact_lines: ["NOISE"]
+        prefixes: ["SkipPrefix"]
+        contains_any: ["contains-needle"]
+        strip_page_numbers: true
+        strip_bullets: true
+    }
+    let doc = hemodoc.doc.parse_document_text("mem:sample", raw, rules)
+    assert doc.pages.len() == 2
+    assert doc.pages[0].number == 1
+    assert doc.pages[1].number == 2
+    assert !doc.full_text.contains("NOISE")
+    assert !doc.full_text.contains("SkipPrefix")
+    assert !doc.full_text.contains("contains-needle")
+    assert doc.full_text.contains("Keep this")
+    assert doc.full_text.contains("bullet item")
+    assert doc.title == "Title One"
+    assert doc.sections.len() >= 2
+    assert doc.sections[0].heading == "Title One"
+    let has_warn = false
+    for i in 0..doc.diagnostics.len() {
+        if doc.diagnostics[i].code == "replacement_chars" {
+            has_warn = true
+            assert doc.diagnostics[i].level is hemodoc.doc.DiagnosticLevel.Warning
+        }
+    }
+    assert has_warn
+
+    provide { TestDocStub } {
+        let d = hemodoc.doc.extract_document("virtual.pdf", hemodoc.doc.default_noise_rules())?
+        assert d.source == "virtual.pdf"
+        assert d.title == "Extracted"
+        assert d.full_text.contains("Hello page")
+    }
+}
+
+test "fetch: SSRF IPv4/IPv6/localhost/schemes/credentials and mock redirects" {
+    let blocked: Vec<str> = [
+        "http://127.0.0.1/x"
+        "http://0.0.0.0/x"
+        "http://10.1.2.3/x"
+        "http://172.16.0.5/x"
+        "http://172.31.255.1/x"
+        "http://192.168.1.1/x"
+        "http://169.254.169.254/latest/meta-data/"
+        "http://100.64.0.1/cgnat"
+        "http://100.100.100.200/meta"
+        "http://224.0.0.1/mcast"
+        "http://localhost/x"
+        "http://foo.localhost/x"
+        "http://printer.local/x"
+        "http://[::1]/x"
+        "http://[::]/x"
+        "http://[fe80::1]/x"
+        "http://[fc00::1]/x"
+        "http://[fd12:3456::1]/x"
+        "http://[ff02::1]/x"
+        "http://[::ffff:127.0.0.1]/x"
+        "http://[::ffff:7f00:1]/x"
+        "http://[0:0:0:0:0:ffff:127.0.0.1]/x"
+        "http://[0:0:0:0:0:ffff:7f00:1]/x"
+        "file:///etc/passwd"
+        "ftp://example.com/x"
+        "https://user:pass@example.com/x"
+    ]
+    for i in 0..blocked.len() {
+        assert !ok_validate(blocked[i])
+    }
+    assert hemodoc.fetch.is_blocked_ipv4(127, 0, 0, 1)
+    assert hemodoc.fetch.is_blocked_ipv4(10, 0, 0, 1)
+    assert hemodoc.fetch.is_blocked_ipv4(172, 16, 0, 1)
+    assert !hemodoc.fetch.is_blocked_ipv4(172, 15, 0, 1)
+    assert !hemodoc.fetch.is_blocked_ipv4(8, 8, 8, 8)
+    assert hemodoc.fetch.is_blocked_ipv6("::1")
+    assert hemodoc.fetch.is_blocked_ipv6("[::ffff:127.0.0.1]")
+    assert hemodoc.fetch.is_blocked_ipv6("::ffff:7f00:1")
+    assert hemodoc.fetch.parse_ipv4("192.168.0.1") is .Some(_)
+    assert hemodoc.fetch.parse_ipv4("999.1.1.1") is .None
+
+    let good = hemodoc.fetch.validate_url("https://example.com/doc.pdf")?
+    assert good.host == "example.com"
+
+    let cfg = hemodoc.fetch.default_fetch_config()
+    assert cfg.user_agent == "Hemodoc/0.1 (+https://github.com/PauloFranco/hemodoc)"
+    assert cfg.max_redirects == 10
+    assert cfg.max_body_bytes == 33_554_432
+
+    provide { TestRedirectMeta } {
+        let blocked_hop = try { let _ = hemodoc.fetch.fetch_bytes("https://example.com/start", cfg)?; false } catch {
+            hemodoc.fetch.FetchError { message } => message.contains("SSRF guard")
+        }
+        assert blocked_hop
+    }
+
+    let tight = cfg.clone()
+    tight.max_redirects = 2
+    provide { TestRedirectLoop } {
+        let limited = try { let _ = hemodoc.fetch.fetch_bytes("https://example.com/loop", tight)?; false } catch {
+            hemodoc.fetch.FetchError { message } => message.contains("redirect limit")
+        }
+        assert limited
+    }
+
+    let small = cfg.clone()
+    small.max_body_bytes = 3
+    provide { TestOversizeBody } {
+        let oversized = try { let _ = hemodoc.fetch.fetch_bytes("https://example.com/big", small)?; false } catch {
+            hemodoc.fetch.FetchError { message } => message.contains("max size")
+        }
+        assert oversized
+    }
+
+    provide { TestHtmlBody } {
+        let rejected = try { let _ = hemodoc.fetch.fetch_pdf_bytes("https://example.com/not.pdf", cfg)?; false } catch {
+            hemodoc.fetch.FetchError { message } => message.contains("magic header")
+        }
+        assert rejected
+    }
+
+    provide { TestPdfBody } {
+        let bytes = hemodoc.fetch.fetch_pdf_bytes("https://example.com/ok.pdf", cfg)?
+        assert hemodoc.pdf.has_pdf_magic(bytes.view_of())
+    }
+}
+
+test "crawl: robots longest-match, HTML links, pdf query, BFS limits and filters" {
+    let robots = "# comment\nUser-agent: Hemodoc\nDisallow: /private\nAllow: /private/ok\n\nUser-agent: *\nDisallow: /\nAllow: /public\n"
+    let specific = hemodoc.crawl.parse_robots_txt(robots, "Hemodoc/0.1 (+https://github.com/PauloFranco/hemodoc)")
+    assert hemodoc.crawl.is_path_allowed(specific, "/index")
+    assert !hemodoc.crawl.is_path_allowed(specific, "/private/secret")
+    assert hemodoc.crawl.is_path_allowed(specific, "/private/ok/file")
+    let star = hemodoc.crawl.parse_robots_txt(robots, "OtherBot/1.0")
+    assert !hemodoc.crawl.is_path_allowed(star, "/index")
+    assert hemodoc.crawl.is_path_allowed(star, "/public/x")
+
+    let tie = hemodoc.crawl.parse_robots_txt("User-agent: *\nDisallow: /foo\nAllow: /foo\n", "*")
+    assert hemodoc.crawl.is_path_allowed(tie, "/foo")
+    let nested = hemodoc.crawl.parse_robots_txt("User-agent: *\nDisallow: /foo\nAllow: /foo/bar\n", "*")
+    assert hemodoc.crawl.is_path_allowed(nested, "/foo/bar/x")
+    assert !hemodoc.crawl.is_path_allowed(nested, "/foo/baz")
+
+    assert hemodoc.crawl.is_likely_pdf_url("https://example.com/a.pdf")
+    assert hemodoc.crawl.is_likely_pdf_url("https://example.com/a.PDF?download=1")
+    assert hemodoc.crawl.is_likely_pdf_url("https://example.com/a.pdf#page=1")
+    assert !hemodoc.crawl.is_likely_pdf_url("https://example.com/a.html")
+    assert !hemodoc.crawl.is_likely_pdf_url("https://example.com/pdf/index")
+
+    let html = "<html><body><a href=\"/rel.pdf\">Rel PDF</a><a href='/quoted'>Quoted</a><a href=unquoted>Unq</a><a href=\"/frag#x\">Frag</a><a href=\"mailto:x@y.com\">Mail</a><a href=\"javascript:alert(1)\">Js</a><a href=\"https://example.com/abs\">Abs</a></body></html>"
+    let links = hemodoc.crawl.extract_html_links(html, "https://example.com/dir/page.html")
+    let has_rel_pdf = false
+    let has_quoted = false
+    let has_unquoted = false
+    let has_frag = false
+    let has_mail = false
+    let has_js = false
+    let has_abs = false
+    for i in 0..links.len() {
+        let u = links[i].0
+        if u.ends_with("/rel.pdf") { has_rel_pdf = true }
+        if u.ends_with("/quoted") { has_quoted = true }
+        if u.contains("unquoted") { has_unquoted = true }
+        if u.ends_with("/frag") { has_frag = true }
+        if u.contains("mailto:") { has_mail = true }
+        if u.contains("javascript:") { has_js = true }
+        if u == "https://example.com/abs" { has_abs = true }
+    }
+    assert has_rel_pdf
+    assert has_quoted
+    assert has_unquoted
+    assert has_frag
+    assert !has_mail
+    assert !has_js
+    assert has_abs
+
+    let cfg = hemodoc.crawl.default_crawl_config()
+    cfg.max_depth = 1
+    cfg.max_pages = 10
+    cfg.same_host_only = true
+    cfg.respect_robots = true
+    provide { TestCrawlGraph } {
+        let r = hemodoc.crawl.crawl("https://example.com/", cfg)?
+        assert r.visited_pages.len() >= 1
+        assert r.visited_pages[0] == "https://example.com/"
+        let saw_p3 = false
+        let saw_other = false
+        let saw_hidden = false
+        for i in 0..r.visited_pages.len() {
+            if r.visited_pages[i].ends_with("/p3") { saw_p3 = true }
+            if r.visited_pages[i].contains("other.com") { saw_other = true }
+            if r.visited_pages[i].contains("/hidden") { saw_hidden = true }
+        }
+        assert !saw_p3
+        assert !saw_other
+        assert !saw_hidden
+        assert r.pdf_urls.len() >= 1
+        let pdf_ok = false
+        for i in 0..r.pdf_urls.len() {
+            if r.pdf_urls[i].contains("file.pdf") { pdf_ok = true }
+        }
+        assert pdf_ok
+        let dup: u64 = 0
+        for i in 0..r.discovered_links.len() {
+            if r.discovered_links[i].url.contains("file.pdf") { dup += 1 }
+        }
+        assert dup == 1
+    }
+
+    let cfg2 = hemodoc.crawl.default_crawl_config()
+    cfg2.max_depth = 2
+    cfg2.max_pages = 2
+    cfg2.respect_robots = false
+    provide { TestCrawlPages } {
+        let r = hemodoc.crawl.crawl("https://example.com/", cfg2)?
+        assert r.visited_pages.len() == 2
+    }
+
+    let cfg3 = hemodoc.crawl.default_crawl_config()
+    cfg3.path_prefix = "/docs"
+    cfg3.same_host_only = true
+    cfg3.respect_robots = false
+    cfg3.pdf_only = true
+    provide { TestCrawlPrefix } {
+        let r = hemodoc.crawl.crawl("https://example.com/", cfg3)?
+        for i in 0..r.discovered_links.len() {
+            assert r.discovered_links[i].is_pdf
+            assert r.discovered_links[i].url.contains("/docs")
+        }
+        assert r.pdf_urls.len() >= 1
+    }
+}

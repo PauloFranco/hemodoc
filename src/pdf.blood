@@ -1,0 +1,204 @@
+/// PDF magic inspection and pluggable text extraction.
+///
+/// `PdfExtractor.BpdfCli` invokes MIT `sn41lz/bpdf` (`bpdf text <path>`) after checking `%PDF-`.
+/// Layers keep VM tests offline; live extraction needs `{ std.sys.Fs, std.sys.Process }`.
+namespace hemodoc.pdf
+
+@derive(Show)
+pub struct PdfError {
+    pub message: str
+}
+
+@derive(Show)
+pub struct PdfInfo {
+    pub byte_size: u64
+    pub pdf_version: str
+    pub is_encrypted: bool
+    pub estimated_pages: u64
+    pub has_tounicode: bool
+}
+
+/// Returns true when `bytes` starts with the PDF magic header `%PDF-`.
+pub fn has_pdf_magic(bytes: [u8]) -> bool {
+    bytes.len() >= 5
+        && bytes[0] == '%'
+        && bytes[1] == 'P'
+        && bytes[2] == 'D'
+        && bytes[3] == 'F'
+        && bytes[4] == '-'
+}
+
+priv fn is_pdf_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0C
+}
+
+priv fn is_pdf_name_end(b: u8) -> bool {
+    is_pdf_ws(b)
+        || b == '/'
+        || b == '['
+        || b == ']'
+        || b == '<'
+        || b == '>'
+        || b == '('
+        || b == ')'
+        || b == '{'
+        || b == '}'
+        || b == '%'
+}
+
+priv fn ascii_eq_at(bytes: [u8], at: u64, pat: str) -> bool {
+    if at + pat.len() > bytes.len() {
+        return false
+    }
+    for i in 0..pat.len() {
+        if bytes[at + i] != pat.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn complete_pdf_name(bytes: [u8], at: u64, name: str) -> bool {
+    if !ascii_eq_at(bytes, at, name) {
+        return false
+    }
+    let end = at + name.len()
+    if end == bytes.len() {
+        return true
+    }
+    is_pdf_name_end(bytes[end])
+}
+
+priv fn skip_pdf_ws(bytes: [u8], at: u64) -> u64 {
+    let i = at
+    while i < bytes.len() && is_pdf_ws(bytes[i]) {
+        i += 1
+    }
+    i
+}
+
+priv fn extract_pdf_version(bytes: [u8]) -> str {
+    let out: str = ""
+    let i: u64 = 5
+    while i < bytes.len() && out.len() < 8 {
+        let b = bytes[i]
+        if b <= ' ' || b >= 127 {
+            break
+        }
+        std.text.push_byte(mut out, b)
+        i += 1
+    }
+    out
+}
+
+priv fn count_page_objects(bytes: [u8]) -> u64 {
+    let n = bytes.len()
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        if complete_pdf_name(bytes, i, "/Type") {
+            let j = skip_pdf_ws(bytes, i + 5)
+            if complete_pdf_name(bytes, j, "/Page") {
+                count += 1
+                i = j + 5
+                continue
+            }
+        }
+        i += 1
+    }
+    count
+}
+
+priv fn has_pdf_name(bytes: [u8], name: str) -> bool {
+    let n = bytes.len()
+    let i: u64 = 0
+    while i < n {
+        if complete_pdf_name(bytes, i, name) {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+/// Inspects PDF bytes: magic, version, `/Encrypt`, best-effort `/Type /Page` count, `/ToUnicode`.
+pub fn inspect_pdf_bytes(bytes: [u8]) -> PdfInfo fails { PdfError } {
+    if !has_pdf_magic(bytes) {
+        fail PdfError { message: "missing %PDF- magic header" }
+    }
+    PdfInfo {
+        byte_size: bytes.len()
+        pdf_version: extract_pdf_version(bytes)
+        is_encrypted: has_pdf_name(bytes, "/Encrypt")
+        estimated_pages: count_page_objects(bytes)
+        has_tounicode: has_pdf_name(bytes, "/ToUnicode")
+    }
+}
+
+/// Reads `path` and verifies it is a PDF (`%PDF-` magic).
+pub fn validate_pdf_file(path: str) needs { std.sys.Fs } fails { PdfError } {
+    let bytes = try { std.sys.Fs.read(path)? } catch {
+        e => {
+            fail PdfError { message: "failed to read PDF '$path': $e" }
+        }
+    }
+    if !has_pdf_magic(bytes.view_of()) {
+        fail PdfError { message: "file '$path' is not a valid PDF (missing %PDF- magic header)" }
+    }
+}
+
+/// Service interface for extracting plain text from a PDF (or a pre-extracted text file).
+pub service PdfExtractor {
+    fn extract_text(path: str) -> str fails { PdfError }
+}
+
+/// Runs compiled MIT `sn41lz/bpdf` (`bpdf text <path>`) after checking `%PDF-` magic bytes.
+pub layer PdfExtractor.BpdfCli(bin_path: str): PdfExtractor needs { std.sys.Fs, std.sys.Process } {
+    fn extract_text(path: str) -> str fails { PdfError } {
+        validate_pdf_file(path)?
+        let cmd = std.sys.command(bin_path)
+        std.sys.arg(mut cmd, "text")
+        std.sys.arg(mut cmd, path)
+        let out = try { std.sys.Process.run(cmd)? } catch {
+            std.sys.IoError { kind, path: err_path } => {
+                fail PdfError { message: "failed to execute bpdf binary '$bin_path' on '$path': $kind ($err_path)" }
+            }
+            std.sys.Nonzero { output } => {
+                let err_txt = output.stderr.trim()
+                fail PdfError { message: "bpdf exited non-zero on '$path': $err_txt" }
+            }
+        }
+        out.stdout
+    }
+}
+
+/// Reads extracted plain text directly from a `.txt` file.
+pub layer PdfExtractor.PlainText: PdfExtractor needs { std.sys.Fs } {
+    fn extract_text(path: str) -> str fails { PdfError } {
+        try { std.sys.Fs.read_text(path)? } catch {
+            std.sys.IoError { kind, path: err_path } => {
+                fail PdfError { message: "failed to read text file '$path': $kind ($err_path)" }
+            }
+            std.Malformed { .. } => {
+                fail PdfError { message: "text file '$path' contains invalid UTF-8" }
+            }
+        }
+    }
+}
+
+/// Pure in-memory stub returning the same text for every path.
+pub layer PdfExtractor.Stub(text: str): PdfExtractor {
+    fn extract_text(_path: str) -> str fails { PdfError } {
+        text.clone()
+    }
+}
+
+/// In-memory stub that maps each path to extracted text. Missing paths fail with `PdfError`.
+pub layer PdfExtractor.MapStub(files: Map<str, str>): PdfExtractor {
+    fn extract_text(path: str) -> str fails { PdfError } {
+        if files.lookup(path) is .Some(found) {
+            return found
+        }
+        fail PdfError { message: "no stub text for path '$path'" }
+    }
+}
