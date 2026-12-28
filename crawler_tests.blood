@@ -73,6 +73,8 @@ test "schema: valid true_false and multiple_choice_5 packs pass validation" {
         edital_code: "Edital nº 01/2022"
         question_format: "true_false"
         total_questions: 120
+        scoring_summary: ""
+        disciplines_summary: []
     }
     let pack = apostilando_crawler.schema.ExamPack {
         exams: [exam]
@@ -448,3 +450,132 @@ test "cli: parse_args handles flags and rejects invalid commands or organs" {
     let help = apostilando_crawler.parse_args(["--help"])
     assert help is .Ok(_)
 }
+
+test "gabarito: parses Cebraspe concatenated number/answer runs and trailing zero padding" {
+    let text = "1 23456789 10 0\nC EXEEEE C E E 0000\n"
+    let parsed = apostilando_crawler.gabarito.parse_cebraspe_tf(text)
+    assert parsed.answers.len() == 10
+    assert parsed.answers.lookup(1) is .Some(v) && v == "C"
+    assert parsed.answers.lookup(2) is .Some(v) && v == "E"
+    assert parsed.answers.lookup(3) is .Some(v) && v == "ANULADA"
+    assert parsed.answers.lookup(7) is .Some(v) && v == "E"
+    assert parsed.answers.lookup(10) is .Some(v) && v == "E"
+}
+
+test "gabarito: parses Cesgranrio AREA headers, multi-line GABARITO 1 VERDE, and Anul" {
+    let text_area = "ÁREA 1\n1 - A 2 - Anul\nÁREA 2\n1 - D 2 - B\n"
+    let p_a2 = apostilando_crawler.gabarito.parse_cesgranrio_mc5(text_area, "ÁREA 2")
+    assert p_a2.answers.lookup(1) is .Some(v) && v == "D"
+    assert p_a2.answers.lookup(2) is .Some(v) && v == "B"
+
+    let text_verde = "GABARITO 1\nVERDE\n1 - C 2 - Anul\n"
+    let p_v = apostilando_crawler.gabarito.parse_cesgranrio_mc5(text_verde, "Gabarito 1 Verde")
+    assert p_v.answers.lookup(1) is .Some(v) && v == "C"
+    assert p_v.answers.lookup(2) is .Some(v) && v == "ANULADA"
+}
+
+test "parser_cebraspe: handles lowercase texto continuation, De acordo/A substituição, and math lead items" {
+    let text = "Texto CB1A1-I\nUm texto curto.\n\nJulgue os itens a seguir com base no\ntexto CB1A1-I.\n\n1 Primeiro item valido.\n2 Segundo item valido.\n3 = 1 = 0,2.\n4 segue uma distribuicao continua.\n5 A substituicao preserva o sentido.\n6 De acordo com o texto.\n"
+    let items = apostilando_crawler.parser_cebraspe.parse_items(text)
+    assert items.len() == 6
+    assert items[0].number == 1
+    assert items[2].number == 3
+    assert items[3].number == 4
+    assert items[4].number == 5
+    assert items[5].number == 6
+}
+
+test "parser_mc5: splits inline options, accepts bare (E), normalizes line-ref glyph, skips passage line numbers" {
+    let text = "20\n25\n\n1\nAssinale a alternativa correta (\u{FFFD}. 5).\n(A) readaptacao. (B) transferencia.\n(C) reintegracao. (D) reversao.\n(E)\n\n2\nSegunda questao.\n(A) a (B) b (C) c (D) d (E) e\n"
+    let items = apostilando_crawler.parser_mc5.parse_mc5_items(text)
+    assert items.len() == 2
+    assert items[0].number == 1
+    assert items[0].stem.contains("(ℓ. 5)")
+    assert !items[0].stem.contains("\u{FFFD}")
+    assert items[0].options.len() == 5
+    assert items[0].options[1].text == "transferencia."
+    assert items[0].options[4].text == "[ver imagem/fórmula no caderno oficial]"
+    assert items[1].number == 2
+    assert items[1].options.len() == 5
+}
+
+test "classifier: maps canonical BCB topics, avoids STR/DRE false positives, emits valid fallback pack" {
+    let exam = apostilando_crawler.manifest.ManifestExam {
+        exam_id: "bcb-2024-analista-economia"
+        organ: "bcb"
+        organ_name: "Banco Central do Brasil"
+        cargo: "bcb_auditor_economia"
+        year: 2024
+        banca: "Cebraspe"
+        edital_code: "Edital nº 1/2024"
+        question_format: "true_false"
+        total_questions: 2
+        parser_profile: "cebraspe_tf"
+        status: "verified"
+        source_page_url: ""
+        exam_pdf_url: ""
+        gabarito_pdf_url: ""
+        exam_pdf_bytes: 0
+        gabarito_pdf_bytes: 0
+        local_exam_pdf: ""
+        local_gabarito_pdf: ""
+        verified_at: ""
+        notes: ""
+        supplemental_files: []
+    }
+    let q1 = apostilando_crawler.schema.QuestionRecord {
+        id: "bcb-2024-analista-economia-q001"
+        exam_id: "bcb-2024-analista-economia"
+        cargo: "bcb_auditor_economia"
+        year: 2024
+        banca: "Cebraspe"
+        number: 1
+        discipline: "Estatística e Econometria"
+        topic_id: ""
+        topic_name: ""
+        question_model_id: ""
+        question_model_name: ""
+        question_format: "true_false"
+        stem: "A distribuicao segue uma variancia constante com desvio padrao de 3."
+        options: [
+            apostilando_crawler.schema.OptionItem { key: "C", text: "Certo" },
+            apostilando_crawler.schema.OptionItem { key: "E", text: "Errado" },
+        ]
+        correct_answer: "C"
+        is_annulled: false
+        origin: "oficial"
+        explanation: ""
+    }
+    let q2 = apostilando_crawler.schema.QuestionRecord {
+        id: "bcb-2024-analista-economia-q002"
+        exam_id: "bcb-2024-analista-economia"
+        cargo: "bcb_auditor_economia"
+        year: 2024
+        banca: "Cebraspe"
+        number: 2
+        discipline: "Conhecimentos Específicos"
+        topic_id: ""
+        topic_name: ""
+        question_model_id: ""
+        question_model_name: ""
+        question_format: "true_false"
+        stem: "O padre analisou o relatorio institucional sobre a estrutura administrativa."
+        options: [
+            apostilando_crawler.schema.OptionItem { key: "C", text: "Certo" },
+            apostilando_crawler.schema.OptionItem { key: "E", text: "Errado" },
+        ]
+        correct_answer: "E"
+        is_annulled: false
+        origin: "oficial"
+        explanation: ""
+    }
+    let (pack, canonical_count, fallback_count) = apostilando_crawler.classifier.enrich_pack(exam, [q1, q2])
+    assert canonical_count == 1
+    assert fallback_count == 1
+    assert pack.questions[0].topic_id == "bcb-est-econometria"
+    assert pack.questions[1].topic_id == "bcb-eco-geral-oficial"
+    assert pack.topics.len() == 1
+    assert pack.question_models.len() == 1
+    assert apostilando_crawler.schema.validate_pack(pack).errors.is_empty()
+}
+

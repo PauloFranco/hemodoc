@@ -49,12 +49,96 @@ pub service HttpTransport default HttpTransport.Unavailable {
     fn get(url: str) -> HttpResponse fails { FetchError }
 }
 
-/// Default offline-safe transport guiding callers to `--offline` / `--inbox-dir` or `pkg/http`.
+/// Default offline-safe transport guiding callers to `--offline` / `--inbox-dir` or live `CurlCli`.
 pub layer HttpTransport.Unavailable: HttpTransport {
     fn get(url: str) -> HttpResponse fails { FetchError } {
         fail FetchError {
-            message: "live HTTP transport not linked for '$url'; use --offline with --inbox-dir or wire pkg/http (see README.md)"
+            message: "live HTTP transport disabled for '$url'; use --inbox-dir or omit --offline"
         }
+    }
+}
+
+priv fn parse_curl_write_out(out: str) -> (u64, str) {
+    let lines = out.lines()
+    if lines.is_empty() {
+        return (0, "")
+    }
+    let code_str = lines[0].trim()
+    let code = try { std.num.parse_u64(code_str)? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => 0
+    }
+    let loc = if lines.len() >= 2 { lines[1].trim() } else { "" }
+    (code, loc)
+}
+
+priv fn remove_quiet(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.remove(path)?; true } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+/// Live HTTP/HTTPS transport using system `curl` strictly AFTER `validate_url` + SSRF checks pass.
+/// Handles TLS 1.2 & TLS 1.3 Brazilian gov/banca servers without AGPL code, cookies, or credential bypass.
+/// Omits `-L` so `fetch_pdf_bytes` intercepts every 30x redirect and re-validates SSRF on each hop.
+pub layer HttpTransport.CurlCli: HttpTransport needs { std.sys.Fs, std.sys.Process } {
+    fn get(url: str) -> HttpResponse fails { FetchError } {
+        let checked = validate_url(url)?
+        let href = checked.href()
+        let pid = std.sys.Process.pid()
+        let tmp_path = "/tmp/apostilando-dl-$pid.pdf"
+        remove_quiet(tmp_path)
+
+        let cmd = std.sys.command("curl")
+        std.sys.arg(mut cmd, "-sS")
+        std.sys.arg(mut cmd, "--proto")
+        std.sys.arg(mut cmd, "=https,http")
+        std.sys.arg(mut cmd, "--proto-redir")
+        std.sys.arg(mut cmd, "=https,http")
+        std.sys.arg(mut cmd, "--max-redirs")
+        std.sys.arg(mut cmd, "10")
+        std.sys.arg(mut cmd, "--max-filesize")
+        std.sys.arg(mut cmd, "33554432")
+        std.sys.arg(mut cmd, "--connect-timeout")
+        std.sys.arg(mut cmd, "20")
+        std.sys.arg(mut cmd, "--max-time")
+        std.sys.arg(mut cmd, "120")
+        std.sys.arg(mut cmd, "-A")
+        std.sys.arg(mut cmd, "ApostilandoCrawler/0.1 (+https://apostilando.cloud.run)")
+        std.sys.arg(mut cmd, "-o")
+        std.sys.arg(mut cmd, tmp_path)
+        std.sys.arg(mut cmd, "-w")
+        std.sys.arg(mut cmd, "%{http_code}\n%{redirect_url}")
+        std.sys.arg(mut cmd, "--")
+        std.sys.arg(mut cmd, href)
+
+        let out = try { std.sys.Process.run_status(cmd)? } catch {
+            std.sys.IoError { kind, path: err_path } => {
+                remove_quiet(tmp_path)
+                fail FetchError { message: "failed to execute curl for '$href': $kind ($err_path)" }
+            }
+        }
+        let (status, location) = parse_curl_write_out(out.stdout)
+        let exit_ok = match out.status {
+            std.sys.Exit.Code { code } => code == 0
+            _ => false
+        }
+        if !exit_ok || status == 0 {
+            remove_quiet(tmp_path)
+            let err_txt = out.stderr.trim()
+            fail FetchError { message: "curl failed for '$href' (http=$status): $err_txt" }
+        }
+        if status == 301 || status == 302 || status == 303 || status == 307 || status == 308 {
+            remove_quiet(tmp_path)
+            return HttpResponse { status, location, body: [] }
+        }
+        let body = try { std.sys.Fs.read(tmp_path)? } catch {
+            std.sys.IoError { kind, path: err_path } => {
+                remove_quiet(tmp_path)
+                fail FetchError { message: "failed to read downloaded temp file '$tmp_path': $kind ($err_path)" }
+            }
+        }
+        remove_quiet(tmp_path)
+        HttpResponse { status, location, body }
     }
 }
 

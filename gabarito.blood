@@ -175,7 +175,7 @@ pub fn normalize_mc5_answer(tok: str) -> Option<str> {
         "C" => .Some("C")
         "D" => .Some("D")
         "E" => .Some("E")
-        "ANULADA" | "ANULADO" | "*" | "-" | "X" => .Some("ANULADA")
+        "ANULADA" | "ANULADO" | "ANUL" | "ANULA" | "*" | "-" | "X" => .Some("ANULADA")
         _ => .None
     }
 }
@@ -274,9 +274,129 @@ priv fn parse_pure_answer_row(tokens: Vec<str>, is_tf: bool) -> Option<Vec<str>>
     .Some(ans)
 }
 
+/// Checks whether a token consists purely of '0' characters (Cebraspe padding).
+priv fn is_all_zeros(tok: str) -> bool {
+    if tok.is_empty() {
+        return false
+    }
+    for i in 0..tok.len() {
+        if tok.byte(i) != '0' {
+            return false
+        }
+    }
+    true
+}
+
+/// Checks whether a token consists purely of Cebraspe answer letters `C`, `E`, `X`.
+priv fn is_tf_concat_answers(tok: str) -> bool {
+    if tok.is_empty() {
+        return false
+    }
+    for i in 0..tok.len() {
+        let b = tok.byte(i)
+        let up = if b >= 'a' && b <= 'z' { b - 32 } else { b }
+        if up != 'C' && up != 'E' && up != 'X' {
+            return false
+        }
+    }
+    true
+}
+
+/// Checks whether a digit string is strictly consecutive ascending single digits (e.g. "23456789").
+priv fn expand_concat_single_digits(tok: str, prev_num: u64) -> Option<Vec<u64>> {
+    if tok.len() < 2 || tok.len() > 9 {
+        return .None
+    }
+    let out: Vec<u64> = []
+    let expected: Option<u64> = if prev_num >= 1 && prev_num <= 8 { .Some(prev_num + 1) } else { .None }
+    for i in 0..tok.len() {
+        let b = tok.byte(i)
+        if b < '1' || b > '9' {
+            return .None
+        }
+        let d = (b - '0').to_u64()
+        if expected is .Some(exp) {
+            if d != exp {
+                return .None
+            }
+        }
+        out.push(d)
+        expected = .Some(d + 1)
+    }
+    .Some(out)
+}
+
+/// Parses a Cebraspe horizontal number row, supporting trailing `0`/`000...` padding
+/// and concatenated single-digit runs (`1 23456789 10 ... 20`).
+priv fn parse_cebraspe_number_row(tokens: Vec<str>) -> Option<Vec<u64>> {
+    if tokens.len() < 2 {
+        return .None
+    }
+    let nums: Vec<u64> = []
+    let prev: u64 = 0
+    for i in 0..tokens.len() {
+        let tok = tokens[i]
+        if is_all_zeros(tok) {
+            continue
+        }
+        if parse_positive_int(tok) is .Some(n) {
+            if !nums.is_empty() && n <= prev {
+                return .None
+            }
+            nums.push(n)
+            prev = n
+            continue
+        }
+        if expand_concat_single_digits(tok, prev) is .Some(run) {
+            for r in 0..run.len() {
+                nums.push(run[r])
+                prev = run[r]
+            }
+            continue
+        }
+        return .None
+    }
+    if nums.len() < 2 { .None } else { .Some(nums) }
+}
+
+/// Parses a Cebraspe horizontal answer row, supporting trailing `0`/`000...` padding
+/// and concatenated `C`/`E`/`X` runs (`C EEEE C C ...`, `EEEXE`).
+priv fn parse_cebraspe_answer_row(tokens: Vec<str>) -> Option<Vec<str>> {
+    if tokens.len() < 2 {
+        return .None
+    }
+    let ans: Vec<str> = []
+    let saw_zero = false
+    for i in 0..tokens.len() {
+        let tok = tokens[i]
+        if is_all_zeros(tok) {
+            saw_zero = true
+            continue
+        }
+        if saw_zero {
+            return .None
+        }
+        if is_tf_concat_answers(tok) {
+            for j in 0..tok.len() {
+                let b = tok.byte(j)
+                let up = if b >= 'a' && b <= 'z' { b - 32 } else { b }
+                let mapped = if up == 'C' { "C" } else if up == 'E' { "E" } else { "ANULADA" }
+                ans.push(mapped)
+            }
+            continue
+        }
+        if normalize_tf_answer(tok) is .Some(a) {
+            ans.push(a)
+            continue
+        }
+        return .None
+    }
+    if ans.len() < 2 { .None } else { .Some(ans) }
+}
+
 /// Parses Cebraspe *Gabarito Definitivo* (`true_false`).
-/// Supports horizontal `Item` + `Gabarito` rows (multiple grids for split booklets)
-/// as well as inline numbered pairs (`1 C`, `1-C`, `44 X`).
+/// Supports labeled and unlabeled horizontal rows (including concatenated `23456789` / `EEEE`
+/// tokens and trailing `0` padding from `bpdf text`), as well as inline pairs (`1 C`, `1-C`, `44 X`).
 pub fn parse_cebraspe_tf(text: str) -> GabaritoResult {
     let answers: Map<u64, str> = Map.new()
     let warnings: Vec<str> = []
@@ -284,6 +404,7 @@ pub fn parse_cebraspe_tf(text: str) -> GabaritoResult {
     let lines = text.lines()
     let pending_nums: Vec<u64> = []
     let pending_age: u64 = 0
+    let saw_grid = false
 
     for i in 0..lines.len() {
         let raw = lines[i].trim()
@@ -298,6 +419,7 @@ pub fn parse_cebraspe_tf(text: str) -> GabaritoResult {
         if row_numbers_after_label(tokens) is .Some(nums) {
             pending_nums = nums
             pending_age = 0
+            saw_grid = true
             continue
         }
 
@@ -306,12 +428,14 @@ pub fn parse_cebraspe_tf(text: str) -> GabaritoResult {
                 pair_row(pending_nums, ans, mut answers, mut warnings)
                 pending_nums = []
                 pending_age = 0
+                saw_grid = true
                 continue
             }
-            if parse_pure_answer_row(tokens, true) is .Some(ans) && ans.len() == pending_nums.len() {
+            if parse_cebraspe_answer_row(tokens) is .Some(ans) && ans.len() == pending_nums.len() {
                 pair_row(pending_nums, ans, mut answers, mut warnings)
                 pending_nums = []
                 pending_age = 0
+                saw_grid = true
                 continue
             }
             pending_age += 1
@@ -321,8 +445,17 @@ pub fn parse_cebraspe_tf(text: str) -> GabaritoResult {
             }
         }
 
-        // Inline pair tokens: `1-C`, `44-X`, or alternating `1 C 2 E ...`
-        parse_inline_pairs(tokens, true, mut answers)
+        if parse_cebraspe_number_row(tokens) is .Some(nums) {
+            pending_nums = nums
+            pending_age = 0
+            saw_grid = true
+            continue
+        }
+
+        // Inline pair tokens only when no grid was detected (avoids header dates/edital numbers)
+        if !saw_grid {
+            parse_inline_pairs(tokens, true, mut answers)
+        }
     }
 
     if answers.len() == 0 {
@@ -418,35 +551,40 @@ priv fn extract_booklet_color(label: str) -> str {
     ""
 }
 
-/// Detects Cesgranrio multi-booklet header line and returns column tokens (`["1", "2", ...]`) and color names.
+/// Detects Cesgranrio multi-column header tokens on a line (`GABARITO N [COLOR]` or `ÁREA N`).
 priv fn find_cesgranrio_column_header(line: str) -> Vec<str> {
     let up = fold_upper_ascii(line)
-    if !up.contains("GABARITO") {
+    let has_gab = up.contains("GABARITO")
+    let has_area = up.contains("AREA")
+    if !has_gab && !has_area {
         return []
     }
     let tokens = split_ws(up)
     let cols: Vec<str> = []
     let i: u64 = 0
     while i < tokens.len() {
-        if tokens[i] == "GABARITO" {
-            let label = "GABARITO"
+        if tokens[i] == "GABARITO" || tokens[i] == "AREA" {
+            let prefix = tokens[i].clone()
+            let label = prefix.clone()
             let j = i + 1
             if j < tokens.len() {
                 if parse_positive_int(strip_punct(tokens[j])) is .Some(n) {
                     let ns: str = ""
                     std.text.push_u64(mut ns, n)
-                    label = "GABARITO $ns"
+                    label = "$prefix $ns"
                     j += 1
-                    if j < tokens.len() {
+                    if prefix == "GABARITO" && j < tokens.len() {
                         let color = extract_booklet_color(tokens[j])
                         if !color.is_empty() {
                             label = "$label $color"
                             j += 1
                         }
                     }
+                    cols.push(label)
                 }
+            } else if prefix == "GABARITO" {
+                cols.push(label)
             }
-            cols.push(label)
             i = j
         } else {
             i += 1
@@ -455,9 +593,44 @@ priv fn find_cesgranrio_column_header(line: str) -> Vec<str> {
     cols
 }
 
+/// Checks if a line is purely a single `GABARITO N` or color label (multi-line Cesgranrio header).
+priv fn parse_single_gab_header_line(line: str) -> Option<str> {
+    let cols = find_cesgranrio_column_header(line)
+    if cols.len() == 1 && cols[0].starts_with("GABARITO ") {
+        return .Some(cols[0].clone())
+    }
+    .None
+}
+
+/// Extracts side-by-side `N-L` or `N - L` pairs from a tokenized row.
+priv fn extract_side_by_side_pairs(tokens: Vec<str>) -> Vec<(u64, str)> {
+    let pairs: Vec<(u64, str)> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        if split_num_ans_token(tokens[i]) is .Some((n, ap)) {
+            if normalize_mc5_answer(ap) is .Some(a) {
+                pairs.push((n, a))
+                i += 1
+                continue
+            }
+        }
+        if i + 2 < tokens.len() && (tokens[i + 1] == "-" || tokens[i + 1] == ":" || tokens[i + 1] == "–") {
+            if parse_positive_int(strip_punct(tokens[i])) is .Some(n) {
+                if normalize_mc5_answer(tokens[i + 2]) is .Some(a) {
+                    pairs.push((n, a))
+                    i += 3
+                    continue
+                }
+            }
+        }
+        i += 1
+    }
+    pairs
+}
+
 /// Parses Cesgranrio *Gabarito Definitivo* (`multiple_choice_5`).
-/// Supports both multi-booklet column tables (`GABARITO 1 VERDE` / `GABARITO 2 AZUL` / ...)
-/// and single-version `1-D` / `31-B` pairs.
+/// Supports multi-booklet column tables (`GABARITO 1 VERDE` / multi-line `GABARITO 1\nVERDE` / `ÁREA 1..6`),
+/// side-by-side `1-D` or `1 - D` pairs, and single-version sheets.
 pub fn parse_cesgranrio_mc5(text: str, booklet: str) -> GabaritoResult {
     let answers: Map<u64, str> = Map.new()
     let warnings: Vec<str> = []
@@ -468,49 +641,85 @@ pub fn parse_cesgranrio_mc5(text: str, booklet: str) -> GabaritoResult {
     let wanted_num = extract_booklet_number(wanted)
     let wanted_color = extract_booklet_color(wanted)
 
-    // Detect if sheet has multi-booklet columns
+    // Detect if sheet has multi-booklet/multi-area columns (single-line or multi-line)
     let col_idx: Option<u64> = .None
     let col_count: u64 = 0
     let matched_header: str = ""
     let header_line_idx: Option<u64> = .None
+    let found_cols: Vec<str> = []
+    let last_col_line: u64 = 0
 
     for i in 0..lines.len() {
         let cols = find_cesgranrio_column_header(lines[i])
         if cols.len() >= 2 {
-            col_count = cols.len()
+            found_cols = cols
             header_line_idx = .Some(i)
-            for c in 0..cols.len() {
-                let col_up = fold_upper_ascii(cols[c])
-                let num_match = col_up.contains(" $wanted_num ") || col_up.ends_with(" $wanted_num")
-                let color_match = !wanted_color.is_empty() && col_up.contains(wanted_color)
-                if color_match || (wanted_color.is_empty() && num_match) {
-                    col_idx = .Some(c)
-                    matched_header = cols[c].clone()
-                    break
-                }
-            }
-            if col_idx is .None && !wanted_color.is_empty() {
-                // Retry by number if color didn't match header labels
-                for c in 0..cols.len() {
-                    let col_up = fold_upper_ascii(cols[c])
-                    if col_up.contains(" $wanted_num ") || col_up.ends_with(" $wanted_num") {
-                        col_idx = .Some(c)
-                        matched_header = cols[c].clone()
-                        break
-                    }
-                }
-            }
-            if col_idx is .None {
-                col_idx = .Some(0)
-                matched_header = cols[0].clone()
-                warnings.push("cesgranrio_mc5: requested booklet '$wanted' not found; defaulting to '${cols[0]}'")
-            }
             break
         }
     }
 
+    if found_cols.is_empty() {
+        // Check multi-line `GABARITO 1` / `VERDE` / `GABARITO 2` / `AZUL` ...
+        let accum: Vec<str> = []
+        for i in 0..lines.len() {
+            let raw = lines[i].trim()
+            if raw.is_empty() {
+                continue
+            }
+            if parse_single_gab_header_line(raw) is .Some(lbl) {
+                accum.push(lbl)
+                last_col_line = i
+                continue
+            }
+            if !accum.is_empty() {
+                let color = extract_booklet_color(raw)
+                if !color.is_empty() && raw.len() <= 20 {
+                    let last = accum.len() - 1
+                    accum[last] = "${accum[last]} $color"
+                    last_col_line = i
+                    continue
+                }
+                if extract_side_by_side_pairs(split_ws(raw)).len() >= 2 {
+                    break
+                }
+            }
+        }
+        if accum.len() >= 2 {
+            found_cols = accum
+            header_line_idx = .Some(last_col_line)
+        }
+    }
+
+    if found_cols.len() >= 2 {
+        col_count = found_cols.len()
+        for c in 0..found_cols.len() {
+            let col_up = fold_upper_ascii(found_cols[c])
+            let num_match = col_up.contains(" $wanted_num ") || col_up.ends_with(" $wanted_num")
+            let color_match = !wanted_color.is_empty() && col_up.contains(wanted_color)
+            if color_match || (wanted_color.is_empty() && num_match) {
+                col_idx = .Some(c)
+                matched_header = found_cols[c].clone()
+                break
+            }
+        }
+        if col_idx is .None && !wanted_color.is_empty() {
+            for c in 0..found_cols.len() {
+                let col_up = fold_upper_ascii(found_cols[c])
+                if col_up.contains(" $wanted_num ") || col_up.ends_with(" $wanted_num") {
+                    col_idx = .Some(c)
+                    matched_header = found_cols[c].clone()
+                    break
+                }
+            }
+        }
+        if col_idx is .None {
+            col_idx = .Some(0)
+            matched_header = found_cols[0].clone()
+            warnings.push("cesgranrio_mc5: requested booklet '$wanted' not found; defaulting to '${found_cols[0]}'")
+        }
+    }
+
     if col_idx is .Some(selected_col) && header_line_idx is .Some(start_after) {
-        // Multi-booklet row parsing: `<num> <ans_col_0> <ans_col_1> ...`
         for i in (start_after + 1)..lines.len() {
             let raw = lines[i].trim()
             if raw.is_empty() {
@@ -546,15 +755,8 @@ pub fn parse_cesgranrio_mc5(text: str, booklet: str) -> GabaritoResult {
                     let _ = first_n
                 }
             }
-            // Case B: side-by-side `N-L` groups aligned per column (`1-A 1-B 1-C`)
-            let pair_hits: Vec<(u64, str)> = []
-            for t in 0..tokens.len() {
-                if split_num_ans_token(tokens[t]) is .Some((n, ap)) {
-                    if normalize_mc5_answer(ap) is .Some(a) {
-                        pair_hits.push((n, a))
-                    }
-                }
-            }
+            // Case B: side-by-side `N-L` or `N - L` groups aligned per column
+            let pair_hits = extract_side_by_side_pairs(tokens)
             if pair_hits.len() == col_count && selected_col < pair_hits.len() {
                 let (n, a) = pair_hits[selected_col]
                 answers.insert(n, a.clone())

@@ -18,9 +18,11 @@ No code is copied from AGPL-3.0 `kllymx/firecrawl-blood`.
 3. **MIT `sn41lz/bpdf`** (for real PDF-to-text extraction via `bpdf text <pdf-path>`):
    ```bash
    git clone https://github.com/sn41lz/bpdf.git /tmp/bpdf
-   cd /tmp/bpdf && blood build --release -o "$HOME/.local/bin/bpdf"
+   mkdir -p "$HOME/.local/bin"
+   # Note: sn41lz/bpdf pins toolchain = "0.0.23" in package.blood; on Blood 0.0.25 use BLOOD_TOOLCHAIN=local
+   cd /tmp/bpdf && BLOOD_TOOLCHAIN=local blood check && BLOOD_TOOLCHAIN=local blood build --release -o "$HOME/.local/bin/bpdf"
    ```
-   *(You can pass any path with `--bpdf-bin <path>` or bypass PDF extraction completely with `--from-text`.)*
+   *(Verified on WSL2 with `blood 0.0.25`, `clang 21.1.8`, and `lld 21.1.8`. Note that `sn41lz/bpdf` rejects owner-encrypted PDFs such as the legacy FCC 2006 BCB booklets. Pass any binary path with `--bpdf-bin <path>` or bypass PDF extraction completely with `--from-text`.)*
 
 ## Verification Commands
 
@@ -30,40 +32,45 @@ cd tools/apostilando-crawler
 
 blood check
 blood lint
-blood test --engine vm
-blood build --release -o apostilando-crawler   # requires clang + lld
+blood test                                         # native (clang + lld)
+blood test --engine vm                             # VM (offline)
+blood build --release -o /tmp/apostilando-crawler  # do NOT commit binary
 ```
 
 ## Usage
 
 ```bash
 # List exams declared in manifest.json
-./apostilando-crawler list --manifest manifest.json --organ all
-./apostilando-crawler list --manifest manifest.json --organ bnb
-./apostilando-crawler list --manifest manifest.json --exam bcb-2024-analista-ti
+/tmp/apostilando-crawler list --manifest manifest.json --organ all
+/tmp/apostilando-crawler list --manifest manifest.json --organ bnb
+/tmp/apostilando-crawler list --manifest manifest.json --exam bcb-2024-analista-ti
 
-# Fetch public PDFs into inbox/ (respects manual_download_required)
-./apostilando-crawler fetch --manifest manifest.json --inbox-dir inbox --offline
+# Fetch public PDFs into inbox/ via HttpTransport.CurlCli (respects manual_download_required)
+/tmp/apostilando-crawler fetch --manifest manifest.json --inbox-dir inbox
 
-# Parse already-extracted .txt files (offline, no bpdf required)
-./apostilando-crawler parse \
+# Parse real PDFs using compiled sn41lz/bpdf and emit Apostilando packs
+/tmp/apostilando-crawler parse \
   --manifest manifest.json \
-  --exam bcb-2024-analista-ti \
   --inbox-dir inbox \
-  --out-dir out \
-  --from-text
+  --out-dir ../../database/seed_packs/oficial \
+  --offline \
+  --bpdf-bin "$HOME/.local/bin/bpdf"
 
-# Parse real PDFs using compiled sn41lz/bpdf
-./apostilando-crawler parse \
+# Parse a single exam with an explicit booklet override
+/tmp/apostilando-crawler parse \
   --manifest manifest.json \
   --exam bnb-2014-analista-bancario \
   --inbox-dir inbox \
-  --out-dir out \
-  --bpdf-bin bpdf \
-  --booklet "Tipo 1 – Branca"
+  --out-dir /tmp/oficial-out \
+  --bpdf-bin "$HOME/.local/bin/bpdf" \
+  --booklet "Tipo 1"
 
-# End-to-end offline fetch + parse + validate + emit
-./apostilando-crawler run --manifest manifest.json --inbox-dir inbox --out-dir out --offline --from-text
+# End-to-end live fetch + parse + classify + validate + emit
+/tmp/apostilando-crawler run \
+  --manifest manifest.json \
+  --inbox-dir inbox \
+  --out-dir ../../database/seed_packs/oficial \
+  --bpdf-bin "$HOME/.local/bin/bpdf"
 ```
 
 ### Exit Codes
@@ -76,26 +83,20 @@ blood build --release -o apostilando-crawler   # requires clang + lld
 Validate an emitted JSON pack with Laravel's dry-run importer before loading it into Firestore:
 
 ```bash
-php artisan apostilando:import-pack tools/apostilando-crawler/out/bcb-2024-analista-ti.json --dry-run
+php artisan apostilando:import-pack database/seed_packs/oficial/bcb-2024-analista-ti.json --dry-run
 ```
 
-## Wiring Live HTTP (`pkg/http`)
+Each emitted line prints pack telemetry:
 
-This package intentionally keeps `HttpTransport` as a clean service effect with **zero external dependencies** so `blood check` and `blood test --engine vm` succeed offline without native compilation.
-
-> **Security caveat:** Blood's pre-alpha TLS stack (`pkg/tls` / `pkg/http.tls`) is **TLS 1.3-only and unaudited**. Only fetch publicly published, unauthenticated PDFs — never send cookies, credentials, or secrets. For TLS 1.2-only, archived, or anti-bot-gated portals (such as `bnb-2024-analista-bancario`), download PDFs manually in a browser into `inbox/` and run with `--offline`.
-
-To link `anomalyco/blood`'s official `pkg/http` layer for native live fetching, add:
-
-```blood
-deps: [
-    Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-]
-grants: [
-    Grant { via: ["http", "schedule"], caps: [.Clock] }
-    Grant { via: ["http", "tls"], caps: [.Fs] }
-    Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
-]
+```text
+ok: bcb-2024-analista-ti -> .../bcb-2024-analista-ti.json (questions=120 annulled=7 canonical=59 fallback=61 topics=2 models=2)
 ```
 
-and provide a `layer HttpTransport.Live: HttpTransport` wrapping `http.Client` around `fetcher.validate_url` / `fetcher.fetch_pdf_bytes` (preserving the SSRF guard, redirect cap `10`, max body `32 MiB`, and `%PDF-` magic-header validation).
+## Live HTTP Transport (`HttpTransport.CurlCli`) & Taxonomy Classifier
+
+- **`fetcher.blood` (`HttpTransport.CurlCli`):** When `--offline` is omitted, `fetch` and `run` run `curl -sS --proto =https,http --proto-redir =https,http --max-redirs 10 --max-filesize 33554432` via `std.sys.Process` **strictly after** `validate_url` and SSRF IP guard checks pass. `curl` is invoked *without* `-L` so every `30x` redirect hop is intercepted and re-validated in pure Blood, and downloaded bodies must pass `%PDF-` magic-header validation before writing to `inbox/`. This supports TLS 1.2 and TLS 1.3 Brazilian gov/banca portals cleanly with zero AGPL code and zero cookie/credential/CAPTCHA bypasses.
+- **`HttpTransport.Unavailable`:** Used when `--offline` is passed and in unit tests, keeping all tests fully offline.
+- **`classifier.blood`:** Maps every parsed question (by `organ`, `cargo`, `discipline`, and Portuguese keyword heuristics) onto canonical `topicId`/`questionModelId` IDs from `BnbCatalogSeedData.php` and `BcbCatalogSeedData.php` when a strong match exists, and emits organ-scoped fallback `topics` and `question_models` directly inside each pack so Firestore referential-integrity rules always pass. Also populates `exams[0].scoringSummary` and `exams[0].disciplinesSummary`.
+- **`parser_cebraspe.blood` & `parser_mc5.blood`:** Support split-booklet Cebraspe exams (`bcb-2024-*`, `bnb-2022-*`, `bnb-2018-analista-sistemas`, `bcb-2013-*`), split-booklet Cesgranrio exams (`bcb-2010-analista-*`), combined-prova + split-gabarito exams (`bcb-2010-tecnico`), inline multi-option lines `(A) ... (B) ...`, bare `(E)` options with honest image/formula placeholders, line-reference glyph normalization (`(\ufffd.` → `(ℓ.`), concatenated Cebraspe gabarito runs, and `ÁREA 1..6` / multi-line `GABARITO 1\nVERDE` headers.
+
+See [`docs/official-ingestion-report.md`](../../docs/official-ingestion-report.md) for the full 15-exam live ingestion audit report.

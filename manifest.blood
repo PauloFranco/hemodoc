@@ -186,5 +186,7 @@ pub fn to_exam_record(e: ManifestExam) -> apostilando_crawler.schema.ExamRecord 
         edital_code: e.edital_code.clone()
         question_format: e.question_format.clone()
         total_questions: e.total_questions
+        scoring_summary: ""
+        disciplines_summary: []
     }
 }

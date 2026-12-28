@@ -151,10 +151,22 @@ priv fn to_txt_path(p: str) -> str {
     "$p.txt"
 }
 
-priv fn find_supplemental_path(exam: manifest.ManifestExam, role_substr: str, inbox_dir: str, from_text: bool) -> Option<str> {
+priv fn default_booklet_for(exam: manifest.ManifestExam) -> str {
+    match exam.exam_id {
+        "bcb-2010-analista-economia" => "ÁREA 2"
+        "bcb-2010-analista-ti" => "ÁREA 1"
+        "bcb-2010-tecnico" => "Gabarito 1 Verde"
+        "bnb-2014-analista-bancario" => "Tipo 1"
+        "bcb-2006-analista-economia" => "Tipo 001"
+        "bcb-2006-tecnico" => "Tipo 001"
+        _ => ""
+    }
+}
+
+priv fn find_supplemental_path_exact(exam: manifest.ManifestExam, role1: str, role2: str, inbox_dir: str, from_text: bool) -> Option<str> {
     for i in 0..exam.supplemental_files.len() {
         let sf = exam.supplemental_files[i]
-        if sf.role.contains(role_substr) && !sf.local_path.is_empty() {
+        if (sf.role == role1 || sf.role == role2) && !sf.local_path.is_empty() {
             let p = fetcher.resolve_inbox_path(inbox_dir, sf.local_path)
             return .Some(if from_text { to_txt_path(p) } else { p })
         }
@@ -165,7 +177,7 @@ priv fn find_supplemental_path(exam: manifest.ManifestExam, role_substr: str, in
 priv fn parse_one_exam(
     exam: manifest.ManifestExam,
     cfg: CliArgs
-) -> Result<schema.ExamPack, str> needs { pdf_extractor.PdfExtractor, std.sys.Fs, std.sys.Stdio } {
+) -> Result<(schema.ExamPack, u64, u64, u64), str> needs { pdf_extractor.PdfExtractor, std.sys.Fs, std.sys.Stdio } {
     let exam_raw_path = fetcher.resolve_inbox_path(cfg.inbox_dir, exam.local_exam_pdf)
     let gab_raw_path = fetcher.resolve_inbox_path(cfg.inbox_dir, exam.local_gabarito_pdf)
     let exam_path = if cfg.from_text { to_txt_path(exam_raw_path) } else { exam_raw_path }
@@ -191,14 +203,16 @@ priv fn parse_one_exam(
         pdf_extractor.PdfExtractError { message } => { return .Err(message) }
     }
 
-    let gab = gabarito.parse_gabarito(exam.parser_profile, gab_text, cfg.booklet)
+    let effective_booklet = if cfg.booklet.trim().is_empty() { default_booklet_for(exam) } else { cfg.booklet.trim().clone() }
+    let esp_gab = gabarito.parse_gabarito(exam.parser_profile, gab_text, effective_booklet)
 
     // Optional split-booklet Conhecimentos Básicos / Gerais merge
-    let cb_prova_opt = find_supplemental_path(exam, "_prova", cfg.inbox_dir, cfg.from_text)
-    let cb_gab_opt = find_supplemental_path(exam, "_gabarito", cfg.inbox_dir, cfg.from_text)
+    let cb_prova_opt = find_supplemental_path_exact(exam, "conhecimentos_basicos_prova", "conhecimentos_gerais_prova", cfg.inbox_dir, cfg.from_text)
+    let cb_gab_opt = find_supplemental_path_exact(exam, "conhecimentos_basicos_gabarito", "conhecimentos_gerais_gabarito", cfg.inbox_dir, cfg.from_text)
     let cb_text_opt: Option<str> = .None
+    let cb_gab_parsed: Option<gabarito.GabaritoResult> = .None
 
-    if cb_prova_opt is .Some(cb_p) && (cb_p.contains("cg") || cb_p.contains("cb")) {
+    if cb_prova_opt is .Some(cb_p) {
         let cb_exists = try { std.sys.Fs.exists(cb_p)? } catch {
             std.sys.IoError { .. } => false
         }
@@ -213,7 +227,7 @@ priv fn parse_one_exam(
             }
         }
     }
-    if cb_gab_opt is .Some(cbg_p) && (cbg_p.contains("cg") || cbg_p.contains("cb")) {
+    if cb_gab_opt is .Some(cbg_p) {
         let cbg_exists = try { std.sys.Fs.exists(cbg_p)? } catch {
             std.sys.IoError { .. } => false
         }
@@ -224,8 +238,7 @@ priv fn parse_one_exam(
                 }
             }
             if !cbg_txt.is_empty() {
-                let cbg = gabarito.parse_gabarito(exam.parser_profile, cbg_txt, cfg.booklet)
-                gab = gabarito.merge_gabaritos(cbg, gab)
+                cb_gab_parsed = .Some(gabarito.parse_gabarito(exam.parser_profile, cbg_txt, effective_booklet))
             }
         }
     }
@@ -235,6 +248,11 @@ priv fn parse_one_exam(
     let errors: Vec<str> = []
 
     if exam.parser_profile == "cebraspe_tf" {
+        let gab = if cb_gab_parsed is .Some(cbg) {
+            gabarito.merge_gabaritos(cbg, esp_gab)
+        } else {
+            esp_gab
+        }
         let res = if cb_text_opt is .Some(cb_txt) {
             parser_cebraspe.parse_cebraspe_split_exam(exam, cb_txt, exam_text, gab)
         } else {
@@ -244,7 +262,17 @@ priv fn parse_one_exam(
         warnings = res.warnings
         errors = res.errors
     } else if exam.parser_profile == "cesgranrio_mc5" || exam.parser_profile == "fgv_mc5" || exam.parser_profile == "fcc_mc5" {
-        let res = parser_mc5.parse_mc5_exam(exam, exam_text, gab)
+        let res = if cb_text_opt is .Some(cb_txt) && cb_gab_parsed is .Some(cbg) {
+            let cg_offset: u64 = if exam.exam_id.starts_with("bcb-2006-analista") { 50 } else { 60 }
+            parser_mc5.parse_mc5_split_exam(exam, cb_txt, cbg, exam_text, esp_gab, cg_offset)
+        } else {
+            let gab = if cb_gab_parsed is .Some(cbg) {
+                gabarito.merge_gabaritos(cbg, esp_gab)
+            } else {
+                esp_gab
+            }
+            parser_mc5.parse_mc5_exam(exam, exam_text, gab)
+        }
         questions = res.questions
         warnings = res.warnings
         errors = res.errors
@@ -259,11 +287,12 @@ priv fn parse_one_exam(
         return .Err(std.text.join(errors, "; "))
     }
 
-    let pack = schema.ExamPack {
-        exams: [manifest.to_exam_record(exam)]
-        topics: []
-        question_models: []
-        questions
+    let (pack, canonical_count, fallback_count) = classifier.enrich_pack(exam, questions)
+    let annulled_count: u64 = 0
+    for i in 0..pack.questions.len() {
+        if pack.questions[i].is_annulled {
+            annulled_count += 1
+        }
     }
     let report = schema.validate_pack(pack)
     for i in 0..report.warnings.len() {
@@ -272,7 +301,7 @@ priv fn parse_one_exam(
     if !report.is_ok() {
         return .Err(std.text.join(report.errors, "; "))
     }
-    .Ok(pack)
+    .Ok((pack, annulled_count, canonical_count, fallback_count))
 }
 
 priv fn cmd_list(exams: Vec<manifest.ManifestExam>) -> u8 needs { std.sys.Stdio } {
@@ -322,7 +351,7 @@ priv fn cmd_parse(exams: Vec<manifest.ManifestExam>, cfg: CliArgs) -> u8 needs {
     for i in 0..exams.len() {
         let e = exams[i]
         match parse_one_exam(e, cfg) {
-            .Ok(pack) => {
+            .Ok((pack, annulled_count, canonical_count, fallback_count)) => {
                 let json = schema.encode_pack_json(pack)
                 let out_path = std.path.join(cfg.out_dir, "${e.exam_id}.json")
                 let json_bytes = std.bytes.of_str(json)
@@ -333,7 +362,7 @@ priv fn cmd_parse(exams: Vec<manifest.ManifestExam>, cfg: CliArgs) -> u8 needs {
                         continue
                     }
                 }
-                println_out("ok: ${e.exam_id} -> $out_path (${pack.questions.len()} questions)")
+                println_out("ok: ${e.exam_id} -> $out_path (questions=${pack.questions.len()} annulled=$annulled_count canonical=$canonical_count fallback=$fallback_count topics=${pack.topics.len()} models=${pack.question_models.len()})")
                 emitted += 1
             }
             .Err(msg) => {
@@ -391,8 +420,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     }
 
     if cfg.command == "fetch" {
-        return provide { fetcher.HttpTransport.Unavailable } {
-            cmd_fetch(selected, cfg)
+        return if cfg.offline {
+            provide { fetcher.HttpTransport.Unavailable } {
+                cmd_fetch(selected, cfg)
+            }
+        } else {
+            provide { fetcher.HttpTransport.CurlCli } {
+                cmd_fetch(selected, cfg)
+            }
         }
     }
 
@@ -409,8 +444,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     }
 
     // command == "run"
-    let fetch_rc: u8 = provide { fetcher.HttpTransport.Unavailable } {
-        cmd_fetch(selected, cfg)
+    let fetch_rc: u8 = if cfg.offline {
+        provide { fetcher.HttpTransport.Unavailable } {
+            cmd_fetch(selected, cfg)
+        }
+    } else {
+        provide { fetcher.HttpTransport.CurlCli } {
+            cmd_fetch(selected, cfg)
+        }
     }
     if fetch_rc != 0 {
         return fetch_rc

@@ -27,6 +27,14 @@ pub struct OptionItem {
 }
 
 @derive(Show)
+pub struct DisciplineSummary {
+    pub name: str
+    pub questions: u64
+    pub weight: u64
+    pub scope: str
+}
+
+@derive(Show)
 pub struct ExamRecord {
     pub id: str
     pub organ: str
@@ -37,6 +45,8 @@ pub struct ExamRecord {
     pub edital_code: str
     pub question_format: str
     pub total_questions: u64
+    pub scoring_summary: str
+    pub disciplines_summary: Vec<DisciplineSummary>
 }
 
 @derive(Show)
@@ -432,11 +442,83 @@ pub fn validate_question(q: QuestionRecord, mut errors: Vec<str>, mut warnings: 
     }
 }
 
+pub fn is_valid_cargo_scope(scope: str) -> bool {
+    match scope {
+        "ambos" | "analista_bancario" | "analista_sistemas" | "bcb_todos" | "bcb_auditor" | "bcb_auditor_economia" | "bcb_auditor_ti" | "bcb_tecnico" => true
+        _ => false
+    }
+}
+
+pub fn validate_topic(t: TopicRecord, mut errors: Vec<str>, mut warnings: Vec<str>) {
+    if t.id.is_empty() || t.id.len() > MAX_ID_LEN {
+        errors.push("topic '${t.id}': id must be 1..120 chars")
+    } else if !is_valid_id_chars(t.id) {
+        warnings.push("topic '${t.id}': id contains characters outside [a-z0-9-] or trailing '-'")
+    }
+    if !t.cargo_scope.is_empty() && !is_valid_cargo_scope(t.cargo_scope) {
+        errors.push("topic '${t.id}': invalid cargoScope '${t.cargo_scope}'")
+    }
+    let dl = char_count(t.discipline)
+    if dl == 0 || dl > MAX_DISCIPLINE_LEN {
+        errors.push("topic '${t.id}': discipline length $dl out of range 1..120")
+    }
+    let nl = char_count(t.name)
+    if nl == 0 || nl > 160 {
+        errors.push("topic '${t.id}': name length $nl out of range 1..160")
+    }
+    if char_count(t.subtopic) > 160 {
+        errors.push("topic '${t.id}': subtopic exceeds 160 chars")
+    }
+    if char_count(t.description) > 600 {
+        errors.push("topic '${t.id}': description exceeds 600 chars")
+    }
+}
+
+pub fn validate_model(m: QuestionModelRecord, mut errors: Vec<str>, mut warnings: Vec<str>) {
+    if m.id.is_empty() || m.id.len() > MAX_ID_LEN {
+        errors.push("question_model '${m.id}': id must be 1..120 chars")
+    } else if !is_valid_id_chars(m.id) {
+        warnings.push("question_model '${m.id}': id contains characters outside [a-z0-9-] or trailing '-'")
+    }
+    if !m.topic_id.is_empty() && m.topic_id.len() > MAX_ID_LEN {
+        errors.push("question_model '${m.id}': topicId exceeds 120 chars")
+    }
+    let dl = char_count(m.discipline)
+    if dl == 0 || dl > MAX_DISCIPLINE_LEN {
+        errors.push("question_model '${m.id}': discipline length $dl out of range 1..120")
+    }
+    let nl = char_count(m.name)
+    if nl == 0 || nl > 180 {
+        errors.push("question_model '${m.id}': name length $nl out of range 1..180")
+    }
+    if char_count(m.signature) == 0 || char_count(m.signature) > 500 {
+        errors.push("question_model '${m.id}': signature length out of range 1..500")
+    }
+    if char_count(m.example_pattern) == 0 || char_count(m.example_pattern) > 600 {
+        errors.push("question_model '${m.id}': examplePattern length out of range 1..600")
+    }
+    if m.typical_bancas.is_empty() || m.typical_bancas.len() > 15 {
+        errors.push("question_model '${m.id}': typicalBancas must have 1..15 items")
+    }
+    for i in 0..m.typical_bancas.len() {
+        let bl = char_count(m.typical_bancas[i])
+        if bl == 0 || bl > MAX_BANCA_LEN {
+            errors.push("question_model '${m.id}': typicalBancas[$i] length $bl out of range 1..80")
+        }
+    }
+}
+
 pub fn validate_pack(p: ExamPack) -> ValidationReport {
     let errors: Vec<str> = []
     let warnings: Vec<str> = []
     for i in 0..p.exams.len() {
         validate_exam(p.exams[i], mut errors, mut warnings)
+    }
+    for i in 0..p.topics.len() {
+        validate_topic(p.topics[i], mut errors, mut warnings)
+    }
+    for i in 0..p.question_models.len() {
+        validate_model(p.question_models[i], mut errors, mut warnings)
     }
     for i in 0..p.questions.len() {
         validate_question(p.questions[i], mut errors, mut warnings)
@@ -538,6 +620,28 @@ priv fn encode_exam_into(mut out: str, e: ExamRecord) {
     }
     if e.total_questions > 0 {
         push_json_kv_u64(mut out, "totalQuestions", e.total_questions, true)
+    }
+    if !e.scoring_summary.is_empty() {
+        push_json_kv_str(mut out, "scoringSummary", e.scoring_summary, true)
+    }
+    if !e.disciplines_summary.is_empty() {
+        out.push(",\n      \"disciplinesSummary\": [\n")
+        for i in 0..e.disciplines_summary.len() {
+            if i > 0 {
+                out.push(",\n")
+            }
+            let d = e.disciplines_summary[i]
+            out.push("        {\"name\": ")
+            push_json_string(mut out, d.name)
+            out.push(", \"questions\": ")
+            std.text.push_u64(mut out, d.questions)
+            out.push(", \"weight\": ")
+            std.text.push_u64(mut out, d.weight)
+            out.push(", \"scope\": ")
+            push_json_string(mut out, d.scope)
+            out.push("}")
+        }
+        out.push("\n      ]")
     }
     out.push("\n    }")
 }
