@@ -32,6 +32,7 @@ test "parse_args: help and version tokens" {
     let v3 = hemodoc_cli.parse_args(["version"])?
     assert v3 is hemodoc_cli.Command.Version
     assert hemodoc_cli.version_line() == "hemodoc ${hemodoc.VERSION}"
+    assert hemodoc_cli.version_line() == "hemodoc 0.2.0"
     assert hemodoc_cli.version_line().starts_with("hemodoc ")
 }
 
@@ -71,6 +72,8 @@ test "usage_text lists every command and flag" {
     assert u.contains("--inbox-dir")
     assert u.contains("--out-dir")
     assert u.contains("--offline")
+    assert u.contains("--strip-line")
+    assert u.contains("--no-default-noise")
     assert u.contains("--version")
     assert u.contains("--help")
 }
@@ -102,23 +105,27 @@ test "parse_args: inspect defaults and format flag" {
 test "parse_args: extract defaults and flags" {
     let c = hemodoc_cli.parse_args(["extract", "doc.pdf"])?
     match c {
-        hemodoc_cli.Command.Extract { path, format, out, from_text, bpdf_bin } => {
+        hemodoc_cli.Command.Extract { path, format, out, from_text, bpdf_bin, strip_lines, no_default_noise } => {
             assert path == "doc.pdf"
             assert format == "md"
             assert out == ""
             assert !from_text
             assert bpdf_bin == "bpdf"
+            assert strip_lines.is_empty()
+            assert !no_default_noise
         }
         _ => assert false
     }
     let f = hemodoc_cli.parse_args(["extract", "notes.txt", "--from-text", "--format", "json", "--out", "out.md", "--bpdf-bin", "/opt/bpdf"])?
     match f {
-        hemodoc_cli.Command.Extract { path, format, out, from_text, bpdf_bin } => {
+        hemodoc_cli.Command.Extract { path, format, out, from_text, bpdf_bin, strip_lines, no_default_noise } => {
             assert path == "notes.txt"
             assert format == "json"
             assert out == "out.md"
             assert from_text
             assert bpdf_bin == "/opt/bpdf"
+            assert strip_lines.is_empty()
+            assert !no_default_noise
         }
         _ => assert false
     }
@@ -127,6 +134,33 @@ test "parse_args: extract defaults and flags" {
         hemodoc_cli.Command.Extract { format, from_text, .. } => {
             assert format == "text"
             assert from_text
+        }
+        _ => assert false
+    }
+    let one = hemodoc_cli.parse_args(["extract", "doc.pdf", "--strip-line", "FOOTER"])?
+    match one {
+        hemodoc_cli.Command.Extract { strip_lines, no_default_noise, .. } => {
+            assert strip_lines.len() == 1
+            assert strip_lines[0] == "FOOTER"
+            assert !no_default_noise
+        }
+        _ => assert false
+    }
+    let many = hemodoc_cli.parse_args(["extract", "doc.pdf", "--strip-line", "A", "--strip-line", "B", "--no-default-noise"])?
+    match many {
+        hemodoc_cli.Command.Extract { strip_lines, no_default_noise, .. } => {
+            assert strip_lines.len() == 2
+            assert strip_lines[0] == "A"
+            assert strip_lines[1] == "B"
+            assert no_default_noise
+        }
+        _ => assert false
+    }
+    let quiet = hemodoc_cli.parse_args(["extract", "doc.pdf", "--no-default-noise"])?
+    match quiet {
+        hemodoc_cli.Command.Extract { strip_lines, no_default_noise, .. } => {
+            assert strip_lines.is_empty()
+            assert no_default_noise
         }
         _ => assert false
     }
@@ -198,7 +232,7 @@ test "parse_args: crawl defaults and flags" {
 test "parse_args: parse defaults and flags" {
     let c = hemodoc_cli.parse_args(["parse", "--profile", "document", "--input", "a.txt"])?
     match c {
-        hemodoc_cli.Command.Parse { profile, input_path, supplemental, answer_key, supplemental_key, booklet, split_offset, lang, format, out, from_text, bpdf_bin } => {
+        hemodoc_cli.Command.Parse { profile, input_path, supplemental, answer_key, supplemental_key, booklet, split_offset, lang, format, out, from_text, bpdf_bin, strip_lines } => {
             assert profile == "document"
             assert input_path == "a.txt"
             assert supplemental == ""
@@ -211,6 +245,7 @@ test "parse_args: parse defaults and flags" {
             assert out == ""
             assert !from_text
             assert bpdf_bin == "bpdf"
+            assert strip_lines.is_empty()
         }
         _ => assert false
     }
@@ -235,6 +270,15 @@ test "parse_args: parse defaults and flags" {
             assert booklet == "BOOKLET 1"
             assert split_offset == 10
             assert format == "jsonl"
+        }
+        _ => assert false
+    }
+    let stripped = hemodoc_cli.parse_args(["parse", "--profile", "document", "--input", "a.txt", "--strip-line", "A", "--strip-line", "B"])?
+    match stripped {
+        hemodoc_cli.Command.Parse { strip_lines, .. } => {
+            assert strip_lines.len() == 2
+            assert strip_lines[0] == "A"
+            assert strip_lines[1] == "B"
         }
         _ => assert false
     }
@@ -285,6 +329,7 @@ test "parse_args: invalid command, option, missing values, bad format, profile, 
     assert_usage_contains(["extract", "a.pdf", "--format", "pdf"], "invalid value")
     assert_usage_contains(["extract", "a.pdf", "--out"], "missing value")
     assert_usage_contains(["extract", "a.pdf", "--bpdf-bin"], "missing value")
+    assert_usage_contains(["extract", "a.pdf", "--strip-line"], "missing value")
     assert_usage_contains(["fetch", "https://example.com/a.pdf"], "--out")
     assert_usage_contains(["fetch"], "URL")
     assert_usage_contains(["fetch", "https://example.com/a.pdf", "--out", "a.pdf", "--max-bytes", "nope"], "invalid number")
@@ -299,6 +344,7 @@ test "parse_args: invalid command, option, missing values, bad format, profile, 
     assert_usage_contains(["parse", "--profile", "document", "--input", "a.txt", "--format", "jsonl"], "jsonl")
     assert_usage_contains(["parse", "--profile", "true_false", "--input", "a.txt", "--format", "text"], "invalid value")
     assert_usage_contains(["parse", "--profile", "true_false", "--input", "a.txt", "--split-offset", "abc"], "invalid number")
+    assert_usage_contains(["parse", "--profile", "document", "--input", "a.txt", "--strip-line"], "missing value")
     assert_usage_contains(["parse", "positional"], "unexpected argument")
     assert_usage_contains(["run"], "--manifest")
     assert_usage_contains(["run", "--manifest", "jobs.json", "--format", "xml"], "invalid value")
