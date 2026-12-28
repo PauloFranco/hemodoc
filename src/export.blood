@@ -1,0 +1,372 @@
+/// Domain-agnostic JSON and Markdown exporters for hemodoc documents and assessments.
+namespace hemodoc.export
+
+priv fn diagnostic_level_name(level: hemodoc.doc.DiagnosticLevel) -> str {
+    match level {
+        hemodoc.doc.DiagnosticLevel.Info => "info"
+        hemodoc.doc.DiagnosticLevel.Warning => "warning"
+        hemodoc.doc.DiagnosticLevel.Error => "error"
+    }
+}
+
+priv fn is_issue_level(level: hemodoc.doc.DiagnosticLevel) -> bool {
+    match level {
+        hemodoc.doc.DiagnosticLevel.Info => false
+        hemodoc.doc.DiagnosticLevel.Warning => true
+        hemodoc.doc.DiagnosticLevel.Error => true
+    }
+}
+
+priv fn metadata_keys(meta: Map<str, str>) -> Vec<str> {
+    let keys: Vec<str> = []
+    let view = meta.keys_view()
+    for i in 0..view.len() {
+        keys.push(view[i].clone())
+    }
+    keys.sort()
+    keys
+}
+
+priv fn push_metadata_object(mut out: str, meta: Map<str, str>) {
+    out.push("{")
+    let keys = metadata_keys(meta)
+    for i in 0..keys.len() {
+        let k = keys[i]
+        if meta.lookup(k) is .Some(v) {
+            hemodoc.json.push_kv_str(mut out, k, v, i > 0)
+        }
+    }
+    out.push("}")
+}
+
+priv fn push_page_object(mut out: str, page: hemodoc.doc.Page) {
+    out.push("{")
+    hemodoc.json.push_kv_u64(mut out, "number", page.number, false)
+    hemodoc.json.push_kv_u64(mut out, "lineCount", page.line_count, true)
+    hemodoc.json.push_kv_u64(mut out, "replacementChars", page.replacement_chars, true)
+    hemodoc.json.push_kv_str(mut out, "text", page.clean_text, true)
+    out.push("}")
+}
+
+priv fn push_section_object(mut out: str, section: hemodoc.doc.Section) {
+    out.push("{")
+    hemodoc.json.push_kv_str(mut out, "heading", section.heading, false)
+    hemodoc.json.push_kv_u64(mut out, "startPage", section.start_page, true)
+    hemodoc.json.push_kv_str(mut out, "body", section.body, true)
+    out.push("}")
+}
+
+priv fn push_diagnostic_object(mut out: str, d: hemodoc.doc.Diagnostic) {
+    out.push("{")
+    hemodoc.json.push_kv_str(mut out, "level", diagnostic_level_name(d.level), false)
+    hemodoc.json.push_kv_str(mut out, "code", d.code, true)
+    hemodoc.json.push_kv_str(mut out, "message", d.message, true)
+    hemodoc.json.push_kv_u64(mut out, "page", d.page, true)
+    out.push("}")
+}
+
+priv fn push_link_object(mut out: str, link: hemodoc.crawl.DiscoveredLink) {
+    out.push("{")
+    hemodoc.json.push_kv_str(mut out, "url", link.url, false)
+    hemodoc.json.push_kv_str(mut out, "text", link.text, true)
+    hemodoc.json.push_kv_bool(mut out, "isPdf", link.is_pdf, true)
+    hemodoc.json.push_kv_u64(mut out, "depth", link.depth, true)
+    hemodoc.json.push_kv_str(mut out, "parentUrl", link.parent_url, true)
+    out.push("}")
+}
+
+priv fn push_option_object(mut out: str, opt: hemodoc.structured.types.ChoiceOption) {
+    out.push("{")
+    hemodoc.json.push_kv_str(mut out, "key", opt.key, false)
+    hemodoc.json.push_kv_str(mut out, "text", opt.text, true)
+    out.push("}")
+}
+
+priv fn push_item_object(mut out: str, item: hemodoc.structured.types.StructuredItem) {
+    out.push("{")
+    hemodoc.json.push_kv_str(mut out, "id", item.id, false)
+    hemodoc.json.push_kv_u64(mut out, "number", item.number, true)
+    hemodoc.json.push_kv_str(mut out, "section", item.section, true)
+    hemodoc.json.push_kv_str(mut out, "stimulus", item.stimulus, true)
+    hemodoc.json.push_kv_str(mut out, "prompt", item.prompt, true)
+    hemodoc.json.push_kv_str(mut out, "format", hemodoc.structured.types.format_name(item.format), true)
+    out.push(",\"options\":[")
+    for i in 0..item.options.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_option_object(mut out, item.options[i])
+    }
+    out.push("]")
+    hemodoc.json.push_kv_str(mut out, "answer", item.answer, true)
+    hemodoc.json.push_kv_bool(mut out, "isVoid", item.is_void, true)
+    hemodoc.json.push_kv_str(mut out, "category", item.category, true)
+    hemodoc.json.push_kv_str(mut out, "subcategory", item.subcategory, true)
+    out.push(",\"tags\":")
+    hemodoc.json.push_str_array(mut out, item.tags)
+    out.push("}")
+}
+
+priv fn push_jsonl_item(mut out: str, assessment_id: str, item: hemodoc.structured.types.StructuredItem) {
+    out.push("{")
+    hemodoc.json.push_kv_str(mut out, "assessmentId", assessment_id, false)
+    hemodoc.json.push_kv_str(mut out, "id", item.id, true)
+    hemodoc.json.push_kv_u64(mut out, "number", item.number, true)
+    hemodoc.json.push_kv_str(mut out, "section", item.section, true)
+    hemodoc.json.push_kv_str(mut out, "stimulus", item.stimulus, true)
+    hemodoc.json.push_kv_str(mut out, "prompt", item.prompt, true)
+    hemodoc.json.push_kv_str(mut out, "format", hemodoc.structured.types.format_name(item.format), true)
+    out.push(",\"options\":[")
+    for i in 0..item.options.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_option_object(mut out, item.options[i])
+    }
+    out.push("]")
+    hemodoc.json.push_kv_str(mut out, "answer", item.answer, true)
+    hemodoc.json.push_kv_bool(mut out, "isVoid", item.is_void, true)
+    hemodoc.json.push_kv_str(mut out, "category", item.category, true)
+    hemodoc.json.push_kv_str(mut out, "subcategory", item.subcategory, true)
+    out.push(",\"tags\":")
+    hemodoc.json.push_str_array(mut out, item.tags)
+    out.push("}")
+}
+
+/// Encodes PDF inspection metadata as a compact RFC 8259 object.
+pub fn encode_pdf_info_json(info: hemodoc.pdf.PdfInfo, source: str) -> str {
+    let out: str = "{"
+    hemodoc.json.push_kv_str(mut out, "source", source, false)
+    hemodoc.json.push_kv_u64(mut out, "byteSize", info.byte_size, true)
+    hemodoc.json.push_kv_str(mut out, "pdfVersion", info.pdf_version, true)
+    hemodoc.json.push_kv_bool(mut out, "isEncrypted", info.is_encrypted, true)
+    hemodoc.json.push_kv_u64(mut out, "estimatedPages", info.estimated_pages, true)
+    hemodoc.json.push_kv_bool(mut out, "hasToUnicode", info.has_tounicode, true)
+    out.push("}")
+    out
+}
+
+/// Encodes a parsed document as a compact RFC 8259 object.
+pub fn encode_document_json(doc: hemodoc.doc.Document) -> str {
+    let out: str = "{"
+    hemodoc.json.push_kv_str(mut out, "source", doc.source, false)
+    hemodoc.json.push_kv_str(mut out, "title", doc.title, true)
+    hemodoc.json.push_kv_str(mut out, "fullText", doc.full_text, true)
+    out.push(",\"pages\":[")
+    for i in 0..doc.pages.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_page_object(mut out, doc.pages[i])
+    }
+    out.push("],\"sections\":[")
+    for i in 0..doc.sections.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_section_object(mut out, doc.sections[i])
+    }
+    out.push("],\"diagnostics\":[")
+    for i in 0..doc.diagnostics.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_diagnostic_object(mut out, doc.diagnostics[i])
+    }
+    out.push("]}")
+    out
+}
+
+/// Encodes a parsed document as readable Markdown.
+pub fn encode_document_markdown(doc: hemodoc.doc.Document) -> str {
+    let out: str = ""
+    if !doc.title.trim().is_empty() {
+        out.push("# ")
+        out.push(doc.title.trim())
+        out.push("\n")
+    }
+    if doc.sections.is_empty() {
+        if !doc.full_text.is_empty() {
+            if !out.is_empty() {
+                out.push("\n")
+            }
+            out.push(doc.full_text)
+            if !doc.full_text.ends_with("\n") {
+                out.push("\n")
+            }
+        }
+    } else {
+        for i in 0..doc.sections.len() {
+            let sec = doc.sections[i]
+            if !out.is_empty() {
+                out.push("\n")
+            }
+            out.push("## ")
+            out.push(sec.heading)
+            out.push("\n")
+            if !sec.body.is_empty() {
+                out.push("\n")
+                out.push(sec.body)
+                if !sec.body.ends_with("\n") {
+                    out.push("\n")
+                }
+            }
+        }
+    }
+    let notes: Vec<str> = []
+    for i in 0..doc.diagnostics.len() {
+        let d = doc.diagnostics[i]
+        if is_issue_level(d.level) {
+            notes.push("- ${diagnostic_level_name(d.level)} ${d.code}: ${d.message} (page ${d.page})")
+        }
+    }
+    if !notes.is_empty() {
+        out.push("\n<!-- diagnostics -->\n")
+        for i in 0..notes.len() {
+            out.push(notes[i])
+            out.push("\n")
+        }
+    }
+    out
+}
+
+/// Encodes a crawl result as a compact RFC 8259 object.
+pub fn encode_crawl_result_json(res: hemodoc.crawl.CrawlResult) -> str {
+    let out: str = "{"
+    hemodoc.json.push_kv_str(mut out, "seedUrl", res.seed_url, false)
+    out.push(",\"visitedPages\":")
+    hemodoc.json.push_str_array(mut out, res.visited_pages)
+    out.push(",\"pdfUrls\":")
+    hemodoc.json.push_str_array(mut out, res.pdf_urls)
+    out.push(",\"discoveredLinks\":[")
+    for i in 0..res.discovered_links.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_link_object(mut out, res.discovered_links[i])
+    }
+    out.push("],\"errors\":")
+    hemodoc.json.push_str_array(mut out, res.errors)
+    out.push("}")
+    out
+}
+
+/// Encodes a structured assessment as a compact RFC 8259 object.
+pub fn encode_assessment_json(a: hemodoc.structured.types.Assessment) -> str {
+    let out: str = "{"
+    hemodoc.json.push_kv_str(mut out, "id", a.id, false)
+    hemodoc.json.push_kv_str(mut out, "title", a.title, true)
+    out.push(",\"metadata\":")
+    push_metadata_object(mut out, a.metadata)
+    out.push(",\"items\":[")
+    for i in 0..a.items.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_item_object(mut out, a.items[i])
+    }
+    out.push("],\"warnings\":")
+    hemodoc.json.push_str_array(mut out, a.warnings)
+    out.push(",\"errors\":")
+    hemodoc.json.push_str_array(mut out, a.errors)
+    out.push("}")
+    out
+}
+
+/// Encodes each assessment item as one compact JSON line.
+pub fn encode_assessment_jsonl(a: hemodoc.structured.types.Assessment) -> str {
+    if a.items.is_empty() {
+        return ""
+    }
+    let out: str = ""
+    for i in 0..a.items.len() {
+        push_jsonl_item(mut out, a.id, a.items[i])
+        out.push("\n")
+    }
+    out
+}
+
+priv fn join_tags(tags: Vec<str>) -> str {
+    let out: str = ""
+    for i in 0..tags.len() {
+        if i > 0 {
+            out.push(", ")
+        }
+        out.push(tags[i])
+    }
+    out
+}
+
+/// Encodes a structured assessment as readable Markdown.
+pub fn encode_assessment_markdown(a: hemodoc.structured.types.Assessment) -> str {
+    let out: str = ""
+    let title = if a.title.trim().is_empty() { a.id.clone() } else { a.title.trim().clone() }
+    if !title.is_empty() {
+        out.push("# ")
+        out.push(title)
+        out.push("\n")
+    }
+    for i in 0..a.items.len() {
+        let item = a.items[i]
+        out.push("\n## Item ")
+        std.text.push_u64(mut out, item.number)
+        if !item.id.is_empty() {
+            out.push(" (")
+            out.push(item.id)
+            out.push(")")
+        }
+        out.push("\n")
+        if !item.stimulus.trim().is_empty() {
+            out.push("\n> ")
+            out.push(item.stimulus.trim())
+            out.push("\n")
+        }
+        if !item.prompt.is_empty() {
+            out.push("\n")
+            out.push(item.prompt)
+            if !item.prompt.ends_with("\n") {
+                out.push("\n")
+            }
+        }
+        if !item.options.is_empty() {
+            out.push("\n")
+            for j in 0..item.options.len() {
+                let opt = item.options[j]
+                out.push("- ")
+                out.push(opt.key)
+                out.push(": ")
+                out.push(opt.text)
+                out.push("\n")
+            }
+        }
+        if item.is_void {
+            out.push("\nVoid: ")
+            if item.answer.trim().is_empty() {
+                out.push("yes")
+            } else {
+                out.push(item.answer)
+            }
+            out.push("\n")
+        } else {
+            out.push("\nAnswer: ")
+            out.push(item.answer)
+            out.push("\n")
+        }
+        let meta_line: str = ""
+        if !item.category.is_empty() || !item.subcategory.is_empty() || !item.tags.is_empty() {
+            meta_line.push("Category: ")
+            meta_line.push(item.category)
+            if !item.subcategory.is_empty() {
+                meta_line.push(" / ")
+                meta_line.push(item.subcategory)
+            }
+            if !item.tags.is_empty() {
+                meta_line.push(" | Tags: ")
+                meta_line.push(join_tags(item.tags))
+            }
+            out.push(meta_line)
+            out.push("\n")
+        }
+    }
+    out
+}
