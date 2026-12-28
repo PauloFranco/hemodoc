@@ -1,0 +1,374 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://apostilando.cloud.run/schemas/pack.schema.json",
+  "title": "Apostilando Exam Pack Schema",
+  "description": "Esquema oficial para pacotes JSON de importação de provas, assuntos, modelos recorrentes e questões do Apostilando. Pacotes iniciais de referência (origin: \"modelo_referencia\") e pacotes verificados de provas oficiais (origin: \"oficial\") seguem exatamente este mesmo contrato.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Referência opcional para este arquivo JSON Schema."
+    },
+    "exams": {
+      "type": "array",
+      "description": "Lista de provas históricas de concurso público.",
+      "items": {
+        "$ref": "#/$defs/exam"
+      }
+    },
+    "topics": {
+      "type": "array",
+      "description": "Lista de assuntos e subtópicos de edital.",
+      "items": {
+        "$ref": "#/$defs/topic"
+      }
+    },
+    "question_models": {
+      "type": "array",
+      "description": "Lista de modelos recorrentes de questão (arquétipos de enunciado e resolução).",
+      "items": {
+        "$ref": "#/$defs/questionModel"
+      }
+    },
+    "questions": {
+      "type": "array",
+      "description": "Lista de questões catalogadas. Questões reais devem usar origin \"oficial\" e questões de referência devem usar origin \"modelo_referencia\".",
+      "items": {
+        "$ref": "#/$defs/question"
+      }
+    }
+  },
+  "$defs": {
+    "isoUtcTimestamp": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 40,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "disciplineSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "questions", "weight", "scope"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "questions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["basicos", "especificos"]
+        }
+      }
+    },
+    "exam": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "cargo", "banca", "year"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "organ": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cargo": {
+          "type": "string",
+          "enum": ["analista_bancario", "analista_sistemas", "bcb_auditor_economia", "bcb_auditor_ti", "bcb_tecnico"]
+        },
+        "cargoLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1990,
+          "maximum": 2035
+        },
+        "banca": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "editalCode": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "questionFormat": {
+          "type": "string",
+          "enum": ["multiple_choice_5", "true_false"],
+          "default": "multiple_choice_5"
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        "scoringSummary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "disciplinesSummary": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "$ref": "#/$defs/disciplineSummary"
+          }
+        },
+        "createdAt": {
+          "$ref": "#/$defs/isoUtcTimestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/isoUtcTimestamp"
+        }
+      }
+    },
+    "topic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "discipline", "name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cargoScope": {
+          "type": "string",
+          "enum": ["ambos", "analista_bancario", "analista_sistemas", "bcb_todos", "bcb_auditor", "bcb_auditor_economia", "bcb_auditor_ti", "bcb_tecnico"],
+          "default": "ambos"
+        },
+        "discipline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subtopic": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "$ref": "#/$defs/isoUtcTimestamp"
+        }
+      }
+    },
+    "questionModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "discipline", "name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "discipline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "examplePattern": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "typicalBancas": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 15,
+          "default": ["FGV"],
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "createdAt": {
+          "$ref": "#/$defs/isoUtcTimestamp"
+        }
+      }
+    },
+    "questionOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "text"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "examId", "stem", "options", "correctAnswer"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "examId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cargo": {
+          "type": "string",
+          "enum": ["analista_bancario", "analista_sistemas", "bcb_auditor_economia", "bcb_auditor_ti", "bcb_tecnico"]
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1990,
+          "maximum": 2035
+        },
+        "banca": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        "discipline": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "topicName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "questionModelId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "questionModelName": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "questionFormat": {
+          "type": "string",
+          "enum": ["multiple_choice_5", "true_false"],
+          "default": "multiple_choice_5"
+        },
+        "stem": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/questionOption"
+          }
+        },
+        "correctAnswer": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E", "ANULADA"]
+        },
+        "isAnnulled": {
+          "type": "boolean",
+          "default": false
+        },
+        "origin": {
+          "type": "string",
+          "enum": ["oficial", "modelo_referencia", "original"],
+          "default": "modelo_referencia"
+        },
+        "explanation": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "createdAt": {
+          "$ref": "#/$defs/isoUtcTimestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/isoUtcTimestamp"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "questionFormat": {
+                "const": "true_false"
+              }
+            },
+            "required": ["questionFormat"]
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "correctAnswer": {
+                "enum": ["C", "E", "ANULADA"]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "options": {
+                "minItems": 5,
+                "maxItems": 5
+              },
+              "correctAnswer": {
+                "enum": ["A", "B", "C", "D", "E", "ANULADA"]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
