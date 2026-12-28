@@ -1,0 +1,107 @@
+/// VM + native tests for the downstream concurso adapter.
+/// Capture-free classifier layer keeps `--engine vm` happy.
+namespace concurso_adapter.adapter_tests
+
+priv layer AdapterKeywords: hemodoc.structured.classifier.ItemClassifier {
+    fn classify(item: hemodoc.structured.types.StructuredItem) -> hemodoc.structured.types.Classification {
+        hemodoc.structured.classifier.classify_with_keyword_rules(
+            item,
+            concurso_adapter.portuguese_keyword_rules(),
+            "Geral"
+        )
+    }
+}
+
+test "portuguese true/false: diacritics, Certo/Errado options, and ANULADA void" {
+    provide { AdapterKeywords } {
+        let assessment = concurso_adapter.apply_classifier(concurso_adapter.parse_tf_unclassified())
+        assert assessment.errors.is_empty()
+        assert assessment.items.len() == 3
+        assert assessment.items[0].options.len() == 2
+        assert assessment.items[0].options[0].key == "C"
+        assert assessment.items[0].options[0].text == "Certo"
+        assert assessment.items[0].options[1].key == "E"
+        assert assessment.items[0].options[1].text == "Errado"
+        assert assessment.items[0].answer == "C"
+        assert !assessment.items[0].is_void
+        assert assessment.items[0].prompt.contains("crase") || assessment.items[0].prompt.contains("língua") || assessment.items[0].stimulus.contains("coração")
+        assert assessment.items[0].stimulus.contains("acentuação") || assessment.items[0].stimulus.contains("coração") || assessment.items[0].stimulus.contains("língua")
+        assert assessment.items[1].answer == "E"
+        assert assessment.items[2].number == 3
+        assert assessment.items[2].is_void
+        assert assessment.items[2].answer == "VOID"
+    }
+}
+
+test "keyword rules: Portuguese diacritics and weighted Redes e Segurança" {
+    provide { AdapterKeywords } {
+        let tf = concurso_adapter.apply_classifier(concurso_adapter.parse_tf_unclassified())
+        assert tf.items[0].category == "Língua Portuguesa"
+        assert tf.items[0].subcategory == "Gramática"
+        assert tf.items[1].category == "Direito Administrativo"
+
+        let mc = concurso_adapter.apply_classifier(concurso_adapter.parse_mc_unclassified())
+        assert mc.items.len() == 2
+        assert mc.items[0].answer == "B"
+        assert mc.items[0].category == "Redes e Segurança"
+        assert mc.items[1].answer == "A"
+        assert mc.items[1].category == "Economia e Finanças"
+    }
+
+    let mixed = hemodoc.structured.types.StructuredItem {
+        id: "mix-001"
+        number: 1
+        section: ""
+        stimulus: ""
+        prompt: "A crase e o firewall na rede."
+        format: hemodoc.structured.types.ItemFormat.TrueFalse
+        options: [
+            hemodoc.structured.types.ChoiceOption { key: "C", text: "Certo" }
+            hemodoc.structured.types.ChoiceOption { key: "E", text: "Errado" }
+        ]
+        answer: "C"
+        is_void: false
+        category: ""
+        subcategory: ""
+        tags: []
+    }
+    let cls = hemodoc.structured.classifier.classify_with_keyword_rules(
+        mixed,
+        concurso_adapter.portuguese_keyword_rules(),
+        "Geral"
+    )
+    assert cls.category == "Redes e Segurança"
+}
+
+test "adapter JSON: origem oficial, questões array, and UTF-8 round-trip" {
+    provide { AdapterKeywords } {
+        let assessment = concurso_adapter.apply_classifier(concurso_adapter.parse_tf_unclassified())
+        let json = concurso_adapter.encode_adapter_pack_json(assessment)
+        let parsed = std.json.Value.parse(json)?
+        assert parsed.is_object()
+        assert hemodoc.json.val_str(parsed, "origem") == "oficial"
+        assert hemodoc.json.val_str(parsed, "concurso") == "Concurso Exemplo"
+        assert hemodoc.json.val_str(parsed, "orgao") == "Órgão Público"
+        assert hemodoc.json.val_str(parsed, "banca") == "Banca Exemplo"
+        let questao_list = parsed.get("questoes")?
+        assert questao_list.is_array()
+        assert questao_list.len() == 3
+        let q0 = questao_list.at(0)?
+        assert hemodoc.json.val_u64(q0, "numero") == 1
+        assert hemodoc.json.val_str(q0, "resposta") == "C"
+        assert !hemodoc.json.val_bool(q0, "anulada")
+        assert hemodoc.json.val_str(q0, "categoria") == "Língua Portuguesa"
+        let q2 = questao_list.at(2)?
+        assert hemodoc.json.val_bool(q2, "anulada")
+        assert json.contains("coração") || json.contains("acentuação") || json.contains("língua")
+        assert json.contains("Órgão")
+
+        let mc = concurso_adapter.apply_classifier(concurso_adapter.parse_mc_unclassified())
+        let mc_json = concurso_adapter.encode_adapter_pack_json(mc)
+        let mc_parsed = std.json.Value.parse(mc_json)?
+        assert mc_parsed.is_object()
+        let mc_items = mc_parsed.get("questoes")?
+        assert mc_items.is_array()
+        assert mc_items.len() == 2
+    }
+}
