@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/hemodoc-manifest.schema.json",
+  "title": "Hemodoc manifest",
+  "description": "Domain-agnostic job list for document, true/false, and multiple-choice extraction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jobs"],
+  "properties": {
+    "version": {
+      "type": "string"
+    },
+    "$schema": {
+      "type": "string"
+    },
+    "jobs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/job" }
+    }
+  },
+  "$defs": {
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "profile"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string",
+          "enum": ["document", "true_false", "multiple_choice"]
+        },
+        "inputUrl": {
+          "type": "string"
+        },
+        "localInput": {
+          "type": "string"
+        },
+        "answerKeyUrl": {
+          "type": "string"
+        },
+        "localAnswerKey": {
+          "type": "string"
+        },
+        "supplemental": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/supplemental" }
+        },
+        "booklet": {
+          "type": "string"
+        },
+        "splitOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "manualDownload": {
+          "type": "boolean"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "supplemental": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": { "type": "string" },
+        "url": { "type": "string" },
+        "localPath": { "type": "string" }
+      }
+    }
+  }
+}

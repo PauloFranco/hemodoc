@@ -1,0 +1,10 @@
+# RFC 9309 sample robots.txt for crawler smoke tests
+User-agent: *
+Allow: /docs/
+Disallow: /admin/
+Disallow: /private/
+
+User-agent: Hemodoc
+Allow: /docs/
+Disallow: /admin/
+Disallow: /private/

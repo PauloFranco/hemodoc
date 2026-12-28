@@ -1,0 +1,88 @@
+name: CI
+
+"on":
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install clang and lld
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+
+      - name: Install Blood 0.0.25
+        run: |
+          # Pin Blood 0.0.25 via the official installer. If --version is
+          # rejected, fall back to the installer's default; the next step
+          # still requires 0.0.25 (workspace.blood toolchain pin).
+          curl --retry 5 --retry-delay 2 --retry-all-errors -fsSL https://blood-lang.org/install.sh -o /tmp/blood-install.sh
+          sh /tmp/blood-install.sh --version 0.0.25 || sh /tmp/blood-install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Blood version
+        run: |
+          blood --version
+          blood --version | grep -q '0.0.25'
+
+      - name: Check
+        run: blood check
+
+      - name: Lint
+        run: blood lint
+
+      - name: Test (VM)
+        run: blood test --engine vm
+
+      - name: Test
+        run: blood test
+
+      - name: Build CLI
+        run: |
+          if [ -f cli/package.blood ]; then
+            blood build hemodoc_cli.main --release
+          else
+            echo "cli/package.blood not present; skipping CLI build"
+          fi
+
+      - name: Forbid domain-specific strings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          parts = [
+              ("apos", "tilando"),
+              ("bn", "b"),
+              ("bc", "b"),
+              ("cebra", "spe"),
+              ("cesgran", "rio"),
+              ("fg", "v"),
+              ("fc", "c"),
+              ("analista_", "bancario"),
+              ("analista_", "sistemas"),
+              ("pack.", "schema"),
+              ("edi", "tal"),
+              ("gaba", "rito"),
+          ]
+          needles = [a + b for a, b in parts]
+          pat = re.compile("|".join(re.escape(n) for n in needles), re.I)
+          roots = [Path("src")]
+          if Path("cli").is_dir():
+              roots.append(Path("cli"))
+          hits = []
+          for root in roots:
+              if not root.is_dir():
+                  continue
+              for p in root.rglob("*"):
+                  if p.is_file() and pat.search(p.read_text(encoding="utf-8", errors="ignore")):
+                      hits.append(str(p))
+          if hits:
+              raise SystemExit("forbidden domain strings in: " + ", ".join(hits))
+          PY
