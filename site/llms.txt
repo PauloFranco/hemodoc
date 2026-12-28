@@ -45,7 +45,8 @@ Exit codes: `0` ok, `1` runtime error, `2` usage error.
 
 ## Docs & Agent Instructions
 
-- Docs site: https://paulofranco.github.io/hemodoc/
+- Website: https://hemodoc.cloud.run
+- Docs mirror (GitHub Pages): https://paulofranco.github.io/hemodoc/
 - Repository: https://github.com/PauloFranco/hemodoc
 - Changelog: `CHANGELOG.md`
 - Agent skill: `skills/hemodoc/SKILL.md`

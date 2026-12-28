@@ -1,4 +1,13 @@
 (() => {
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   const root = document.documentElement;
   const themeBtn = document.getElementById('theme-toggle');
   const themeLabel = document.getElementById('theme-label');
@@ -146,7 +155,7 @@
     list.innerHTML = m.caps
       .map(
         ([name, val, state]) =>
-          `<div class="bs-cap-row" data-state="${state}"><span class="bs-cap-name">${name}</span><span class="bs-cap-val bs-cap-ok">${val}</span></div>`
+          `<div class="bs-cap-row" data-state="${escapeHtml(state)}"><span class="bs-cap-name">${escapeHtml(name)}</span><span class="bs-cap-val bs-cap-ok">${escapeHtml(val)}</span></div>`
       )
       .join('');
   }
@@ -210,8 +219,8 @@
     const s = STAGES[key];
     if (!s) return;
     document.getElementById('stage-detail').innerHTML =
-      `<div class="bs-stage-meta"><strong>${s.title}</strong><span class="bs-stage-sig">${s.sig}</span></div>` +
-      `<p style="margin:0;font-size:12.5px;color:var(--bs-ink-2);">${s.desc}</p>` +
+      `<div class="bs-stage-meta"><strong>${escapeHtml(s.title)}</strong><span class="bs-stage-sig">${escapeHtml(s.sig)}</span></div>` +
+      `<p style="margin:0;font-size:12.5px;color:var(--bs-ink-2);">${escapeHtml(s.desc)}</p>` +
       `<div class="bs-code-panel"><pre>${s.code}</pre></div>`;
   }
   renderStage('fetch');
@@ -302,14 +311,14 @@
   function renderCli(cmd) {
     const d = CLI_DOCS[cmd];
     if (!d) return;
-    const rows = d.flags.map(([f, desc]) => `<tr><td><code>${f}</code></td><td>${desc}</td></tr>`).join('');
+    const rows = d.flags.map(([f, desc]) => `<tr><td><code>${escapeHtml(f)}</code></td><td>${escapeHtml(desc)}</td></tr>`).join('');
     document.getElementById('cli-panel').innerHTML =
       `<div class="bs-code-panel">` +
-        `<div class="bs-code-head"><span>usage // ${cmd}</span><button type="button" class="bs-copy-btn" data-copy-target="cli-sample-code">Copy smoke</button></div>` +
-        `<pre style="border-bottom:1px solid var(--bs-line);color:var(--bs-ink);">${d.usage}</pre>` +
-        `<pre id="cli-sample-code" style="color:var(--bs-ink-2);">${d.sample}</pre>` +
+        `<div class="bs-code-head"><span>usage // ${escapeHtml(cmd)}</span><button type="button" class="bs-copy-btn" data-copy-target="cli-sample-code">Copy smoke</button></div>` +
+        `<pre style="border-bottom:1px solid var(--bs-line);color:var(--bs-ink);">${escapeHtml(d.usage)}</pre>` +
+        `<pre id="cli-sample-code" style="color:var(--bs-ink-2);">${escapeHtml(d.sample)}</pre>` +
       `</div>` +
-      `<p style="margin:0;font-size:12.5px;color:var(--bs-ink-2);">${d.desc}</p>` +
+      `<p style="margin:0;font-size:12.5px;color:var(--bs-ink-2);">${escapeHtml(d.desc)}</p>` +
       `<div class="bs-table-wrap"><table class="bs-table"><thead><tr><th>Flag</th><th>Behavior</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     const copyBtn = document.querySelector('#cli-panel .bs-copy-btn');
     if (copyBtn) wireCopy(copyBtn);
@@ -439,9 +448,9 @@
     ssrfVerdict.innerHTML =
       `<div class="bs-verdict-top">` +
         `<span class="bs-verdict-badge">${res.ok ? 'ALLOWED' : 'BLOCKED'}</span>` +
-        `<span class="bs-verdict-rule">rule // ${res.rule}</span>` +
+        `<span class="bs-verdict-rule">rule // ${escapeHtml(res.rule)}</span>` +
       `</div>` +
-      `<p class="bs-verdict-msg">${res.message}</p>`;
+      `<p class="bs-verdict-msg">${escapeHtml(res.message)}</p>`;
   }
 
   if (ssrfInput && ssrfVerdict) {
@@ -497,9 +506,9 @@
       .map(
         ([name, tag, desc, file]) =>
           `<article class="bs-module-card">` +
-            `<div class="bs-module-head"><span class="bs-module-name">${name}</span><span class="bs-module-tag">${tag}</span></div>` +
-            `<p class="bs-module-desc">${desc}</p>` +
-            `<span class="bs-module-file">${file}</span>` +
+            `<div class="bs-module-head"><span class="bs-module-name">${escapeHtml(name)}</span><span class="bs-module-tag">${escapeHtml(tag)}</span></div>` +
+            `<p class="bs-module-desc">${escapeHtml(desc)}</p>` +
+            `<span class="bs-module-file">${escapeHtml(file)}</span>` +
           `</article>`
       )
       .join('');

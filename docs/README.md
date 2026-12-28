@@ -10,7 +10,7 @@
 | Use the wordmark, palette, and ink-filter tokens | [Brand & design tokens](brand/README.md) |
 | Point a coding agent at `hemodoc` | [Agent skill](../skills/hemodoc/SKILL.md) |
 | See release notes and API changes | [Changelog](../CHANGELOG.md) |
-| Browse the interactive printed-sheet site | [Docs site](https://paulofranco.github.io/hemodoc/) (local: [`site/index.html`](../site/index.html)) |
+| Browse the interactive printed-sheet site | [hemodoc.cloud.run](https://hemodoc.cloud.run) · [GitHub Pages](https://paulofranco.github.io/hemodoc/) (local: [`site/index.html`](../site/index.html)) |
 
 ## How it works
 

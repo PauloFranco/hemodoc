@@ -6,7 +6,7 @@
 
 **A pure-Blood library and CLI for crawling public sites, extracting PDFs, and parsing structured assessments.**
 
-[Docs Site](https://paulofranco.github.io/hemodoc/) · [Quickstart](#quickstart) · [Docs](docs/README.md) · [CLI](docs/cli.md) · [Library](docs/library.md) · [Security](docs/security.md) · [Changelog](CHANGELOG.md) · [Agent Skill](skills/hemodoc/SKILL.md)
+[Website](https://hemodoc.cloud.run) · [Docs Mirror](https://paulofranco.github.io/hemodoc/) · [Quickstart](#quickstart) · [Docs](docs/README.md) · [CLI](docs/cli.md) · [Library](docs/library.md) · [Security](docs/security.md) · [Changelog](CHANGELOG.md) · [Agent Skill](skills/hemodoc/SKILL.md)
 
 </div>
 
