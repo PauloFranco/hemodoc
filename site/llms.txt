@@ -1,21 +1,16 @@
 # hemodoc
 
-> Pure Blood 0.0.25 library and CLI for crawling public HTTP(S) sites, extracting PDF/text documents, and parsing pluggable structured assessments. Zero third-party Blood dependencies. MIT licensed. Pre-1.0 with no backward compatibility guarantee. Blood's own TLS stack is pre-alpha and unaudited; live downloads use `HttpTransport.CurlCli` (system `curl`, no `-L`).
+> Pure Blood 0.0.25 library and CLI for crawling public HTTP(S) sites, extracting PDF/text documents via our companion `bloodletting@v0.1.0` PDF engine (`caps: []`, zero external PDF binaries), and parsing pluggable structured assessments. MIT licensed. Pre-1.0 with no backward compatibility guarantee. Blood's own TLS stack is pre-alpha and unaudited; live downloads use `HttpTransport.CurlCli` (system `curl`, no `-L`).
 
 ## Install
 
-Import as a Blood library (root package has `name: "hemodoc"`, no `entry:`):
+Import as a Blood library (root package has `name: "hemodoc"`, no `entry:`; `bloodletting@v0.1.0` resolves transitively with `caps: []`):
 
-    blood pkg add github:PauloFranco/hemodoc@v0.2.0 --caps Fs,Process
+    blood pkg add github:PauloFranco/hemodoc@v0.3.0 --caps Fs,Process
 
 Or build the standalone CLI from the workspace root:
 
     blood build hemodoc_cli.main --release
-
-Optional live PDF text backend (MIT `sn41lz/bpdf`):
-
-    git clone https://github.com/sn41lz/bpdf.git /tmp/bpdf
-    cd /tmp/bpdf && BLOOD_TOOLCHAIN=local blood check && BLOOD_TOOLCHAIN=local blood build --release -o "$HOME/.local/bin/bpdf"
 
 ## Verify
 
@@ -27,7 +22,8 @@ Optional live PDF text backend (MIT `sn41lz/bpdf`):
 ## Service Effects
 
 - `hemodoc.fetch.HttpTransport`: default `Unavailable`; `CurlCli` (live curl, no `-L`); `Mock(routes)`
-- `hemodoc.pdf.PdfExtractor`: `BpdfCli(bin_path)`; `PlainText`; `Stub(text)`; `MapStub(files)`
+- `hemodoc.pdf.PdfExtractor`: `Native` (`needs { std.sys.Fs }`, pure-Blood `bloodletting@v0.1.0`, no `std.sys.Process`); `PlainText`; `Stub(text)`; `MapStub(files)`
+- `hemodoc.pdf.extract_pdf_bytes(bytes: [u8]) -> str` (pure, zero host capabilities)
 - `hemodoc.structured.classifier.ItemClassifier`: default `Noop`; `KeywordRules(move rules, move default_category)`
 
 ## CLI Subcommands
@@ -37,11 +33,11 @@ Exit codes: `0` ok, `1` runtime error, `2` usage error.
 - `hemodoc --version | -V | version`
 - `hemodoc --help | -h | help`
 - `hemodoc inspect <file.pdf> [--format json|text]`
-- `hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--bpdf-bin <path>] [--strip-line <text>] [--no-default-noise]`
+- `hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--strip-line <text>] [--no-default-noise]`
 - `hemodoc fetch <url> --out <path> [--require-pdf] [--overwrite] [--max-bytes N]`
 - `hemodoc crawl <url> [--max-depth N] [--max-pages N] [--same-host|--any-host] [--path-prefix <p>] [--pdf-only] [--no-robots] [--download-dir <dir>] [--format json|text]`
-- `hemodoc parse --profile <document|true_false|multiple_choice> --input <path> [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>] [--booklet <label>] [--split-offset N] [--lang en|pt] [--format json|jsonl|md] [--out <path>] [--from-text] [--bpdf-bin <path>] [--strip-line <text>]`
-- `hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>] [--out-dir <dir>] [--format json|jsonl|md] [--offline] [--from-text] [--bpdf-bin <path>]`
+- `hemodoc parse --profile <document|true_false|multiple_choice> --input <path> [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>] [--booklet <label>] [--split-offset N] [--lang en|pt] [--format json|jsonl|md] [--out <path>] [--from-text] [--strip-line <text>]`
+- `hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>] [--out-dir <dir>] [--format json|jsonl|md] [--offline] [--from-text]`
 
 ## Docs & Agent Instructions
 

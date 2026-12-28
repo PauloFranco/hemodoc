@@ -2,10 +2,10 @@
 
 | Task | Start here |
 | --- | --- |
-| Install Blood `0.0.25`, import `hemodoc`, build the CLI, or install `bpdf` | [Quickstart](quickstart.md) |
+| Install Blood `0.0.25`, import `hemodoc`, and build the CLI | [Quickstart](quickstart.md) |
 | Look up namespaces, types, functions, and service layers | [Library API](library.md) |
 | Run `inspect`, `extract`, `fetch`, `crawl`, `parse`, or `run` | [CLI reference](cli.md) |
-| Understand the 5-stage pipeline, `bpdf`, and manifest batching | [Architecture](architecture.md) |
+| Understand the 5-stage pipeline, `bloodletting`, and manifest batching | [Architecture](architecture.md) |
 | Review SSRF rules, redirect safety, TLS posture, and PDF limits | [Security](security.md) |
 | Use the wordmark, palette, and ink-filter tokens | [Brand & design tokens](brand/README.md) |
 | Point a coding agent at `hemodoc` | [Agent skill](../skills/hemodoc/SKILL.md) |
@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `hemodoc.text` | UTF-8 slugs, Latin-1/ASCII folding, newline & control sanitizing | [`src/text.blood`](../src/text.blood) |
 | `hemodoc.json` | Minimal RFC 8259 writers and `std.json.Value` readers | [`src/json.blood`](../src/json.blood) |
-| `hemodoc.pdf` | `%PDF-` inspection and pluggable `PdfExtractor` service | [`src/pdf.blood`](../src/pdf.blood) |
+| `hemodoc.pdf` | Pure-Blood `bloodletting` inspection, `extract_pdf_bytes`, and `PdfExtractor` service | [`src/pdf.blood`](../src/pdf.blood) |
 | `hemodoc.doc` | Pages, noise stripping, headings, `extract_document` | [`src/doc.blood`](../src/doc.blood) |
 | `hemodoc.fetch` | Per-hop SSRF HTTP GET (`fetch_bytes`, `download_file`) | [`src/fetch.blood`](../src/fetch.blood) |
 | `hemodoc.crawl` | RFC 9309 `robots.txt`, HTML link discovery, BFS crawl | [`src/crawl.blood`](../src/crawl.blood) |

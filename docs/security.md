@@ -40,5 +40,5 @@ Live public downloads use `HttpTransport.CurlCli`, which relies on system `curl`
 ## PDF limitations
 
 - **Encrypted PDFs (`/Encrypt`):** owner/user-password PDFs are out of scope. `inspect_pdf_bytes` flags encryption.
-- **Scanned / image-only PDFs:** `sn41lz/bpdf` does not run OCR on raster pages.
-- **Pre-flight inspection:** run `hemodoc inspect <file.pdf> --format json` to report encryption status, estimated `/Type /Page` count, and `/ToUnicode` usage before extraction.
+- **Scanned / image-only PDFs:** `bloodletting` does not run OCR on raster pages.
+- **Pre-flight inspection:** run `hemodoc inspect <file.pdf> --format json` (backed by `bloodletting.inspect`) to report encryption status, exact xref/ObjStm page count, and `/ToUnicode` usage before extraction.
