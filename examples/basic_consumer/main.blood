@@ -1,6 +1,184 @@
+/// Standalone Blood package that imports `hemodoc` as a library (path dep in this workspace).
 namespace basic_consumer
 
-pub fn main() -> u8 {
-    let _ = hemodoc.VERSION
-    0
+priv fn html_ok(body: str) -> hemodoc.fetch.HttpResponse {
+    hemodoc.fetch.HttpResponse {
+        status: 200
+        content_type: "text/html; charset=utf-8"
+        location: ""
+        body: std.bytes.of_str(body)
+    }
+}
+
+/// In-memory HTTP graph: HTML pages plus `.pdf` links (never hits the network).
+pub fn mock_routes() -> Map<str, hemodoc.fetch.HttpResponse> {
+    let routes = Map.new<str, hemodoc.fetch.HttpResponse>()
+    routes.insert("https://example.com/robots.txt", html_ok("User-agent: *\nDisallow:\n"))
+    routes.insert(
+        "https://example.com/",
+        html_ok("<html><body><a href=\"/about\">About</a><a href=\"/files/guide.pdf\">Guide PDF</a></body></html>")
+    )
+    routes.insert(
+        "https://example.com/about",
+        html_ok("<html><body><a href=\"/files/manual.pdf\">Manual PDF</a></body></html>")
+    )
+    routes
+}
+
+pub fn crawl_cfg() -> hemodoc.crawl.CrawlConfig {
+    let cfg = hemodoc.crawl.default_crawl_config()
+    cfg.max_depth = 2
+    cfg.max_pages = 10
+    cfg.same_host_only = true
+    cfg.respect_robots = true
+    cfg
+}
+
+pub fn crawl_sample() -> hemodoc.crawl.CrawlResult needs { hemodoc.fetch.HttpTransport } fails { hemodoc.fetch.FetchError } {
+    hemodoc.crawl.crawl("https://example.com/", crawl_cfg())?
+}
+
+/// Two-page form-feed document for `PdfExtractor.Stub`.
+pub fn multipage_text() -> str {
+    let text: str = "# Annual Summary\nKeep this first page about reading habits in São Paulo.\n"
+    std.text.push_byte(mut text, 0x0C)
+    text.push("INTRODUCTION\nBody of the second page continues the research summary.\n")
+    text
+}
+
+pub fn extract_sample() -> hemodoc.doc.Document needs { hemodoc.pdf.PdfExtractor } fails { hemodoc.pdf.PdfError } {
+    hemodoc.doc.extract_document("virtual.pdf", hemodoc.doc.default_noise_rules())?
+}
+
+pub fn tf_booklet() -> str {
+    "DRAFT\nPAGE 1\nSECTION A\nText I\nA shared passage on inference and public infrastructure.\nJudge the items below.\n1 A valid argument with true premises has a true conclusion.\n2 A firewall filters network packets at the perimeter.\n3 Inflation measures the general price level over time.\n"
+}
+
+pub fn keyword_rules() -> Vec<hemodoc.structured.types.KeywordRule> {
+    [
+        hemodoc.structured.types.KeywordRule {
+            category: "Networking"
+            subcategory: "Protocols"
+            keywords: ["firewall", "packet", "tcp"]
+            tags: ["net"]
+            weight: 2
+        }
+        hemodoc.structured.types.KeywordRule {
+            category: "Economics"
+            subcategory: "Prices"
+            keywords: ["inflation", "price", "budget"]
+            tags: ["econ"]
+            weight: 2
+        }
+    ]
+}
+
+pub fn parse_tf_sample() -> hemodoc.structured.types.Assessment {
+    let cfg = hemodoc.structured.types.default_tf_config("sample-quiz")
+    hemodoc.structured.true_false.parse_true_false(tf_booklet(), .None, cfg)
+}
+
+pub fn classify_sample(a: hemodoc.structured.types.Assessment) -> hemodoc.structured.types.Assessment needs { hemodoc.structured.classifier.ItemClassifier } {
+    hemodoc.structured.classifier.classify_assessment(a)
+}
+
+priv fn println_out(msg: str) needs { std.sys.Stdio } {
+    let line = "$msg\n"
+    let line_bytes = std.bytes.of_str(line)
+    std.sys.Stdio.write_out(line_bytes.view_of()) ?? ()
+}
+
+priv fn run_crawl_demo() -> u8 needs { std.sys.Stdio } {
+    try {
+        let routes = mock_routes()
+        provide { hemodoc.fetch.HttpTransport.Mock(routes) } {
+            let result = crawl_sample()?
+            let json = hemodoc.export.encode_crawl_result_json(result)
+            let parsed = std.json.Value.parse(json)?
+            if !parsed.is_object() {
+                std.sys.Stdio.eprintln("crawl json is not an object")
+                return 1
+            }
+            println_out("crawl: visited=${result.visited_pages.len()} pdfs=${result.pdf_urls.len()} links=${result.discovered_links.len()}")
+            0
+        }
+    } catch {
+        hemodoc.fetch.FetchError { message } => {
+            std.sys.Stdio.eprintln("crawl failed: $message")
+            1
+        }
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("crawl json invalid")
+            1
+        }
+    }
+}
+
+priv fn run_extract_demo() -> u8 needs { std.sys.Stdio } {
+    try {
+        provide { hemodoc.pdf.PdfExtractor.Stub(multipage_text()) } {
+            let doc = extract_sample()?
+            let md = hemodoc.export.encode_document_markdown(doc)
+            let json = hemodoc.export.encode_document_json(doc)
+            let parsed = std.json.Value.parse(json)?
+            if !parsed.is_object() {
+                std.sys.Stdio.eprintln("document json is not an object")
+                return 1
+            }
+            println_out("extract: pages=${doc.pages.len()} title=${doc.title} markdown=${md.len()}b")
+            0
+        }
+    } catch {
+        hemodoc.pdf.PdfError { message } => {
+            std.sys.Stdio.eprintln("extract failed: $message")
+            1
+        }
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("document json invalid")
+            1
+        }
+    }
+}
+
+priv fn run_tf_demo() -> u8 needs { std.sys.Stdio } {
+    try {
+        let rules = keyword_rules()
+        provide { hemodoc.structured.classifier.ItemClassifier.KeywordRules(rules, "General") } {
+            let assessment = classify_sample(parse_tf_sample())
+            let jsonl = hemodoc.export.encode_assessment_jsonl(assessment)
+            let lines = jsonl.split("\n")
+            let parsed_n: u64 = 0
+            for i in 0..lines.len() {
+                let line = lines[i].trim()
+                if line.is_empty() {
+                    continue
+                }
+                let value = std.json.Value.parse(line)?
+                if !value.is_object() {
+                    std.sys.Stdio.eprintln("jsonl line is not an object")
+                    return 1
+                }
+                parsed_n += 1
+            }
+            println_out("parse: items=${assessment.items.len()} jsonl_lines=$parsed_n")
+            0
+        }
+    } catch {
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("assessment jsonl invalid")
+            1
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let crawl_rc = run_crawl_demo()
+    if crawl_rc != 0 {
+        return crawl_rc
+    }
+    let extract_rc = run_extract_demo()
+    if extract_rc != 0 {
+        return extract_rc
+    }
+    run_tf_demo()
 }

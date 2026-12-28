@@ -1,6 +1,214 @@
+/// Downstream *concurso público* adapter built on `hemodoc` without changing library code.
 namespace concurso_adapter
 
-pub fn main() -> u8 {
-    let _ = hemodoc.VERSION
-    0
+/// Typical booklet footers and draft lines from a generic public exam.
+pub fn exam_noise() -> hemodoc.structured.types.NoiseConfig {
+    hemodoc.structured.types.NoiseConfig {
+        exact_lines: ["RASCUNHO", "DRAFT", "ESPACO LIVRE", "CONCURSO EXEMPLO", "Prova Objetiva"]
+        prefixes: ["PAGINA ", "PAGE "]
+        contains_any: ["Caderno de Prova"]
+    }
+}
+
+pub fn tf_config() -> hemodoc.structured.types.ParseConfig {
+    let cfg = hemodoc.structured.types.portuguese_tf_config("concurso-exemplo")
+    cfg.noise = exam_noise()
+    cfg.section_headings = ["Conhecimentos Básicos"]
+    cfg
+}
+
+pub fn mc_config() -> hemodoc.structured.types.ParseConfig {
+    let cfg = hemodoc.structured.types.default_mc_config("concurso-exemplo")
+    cfg.noise = exam_noise()
+    cfg.section_headings = ["Conhecimentos Específicos"]
+    cfg
+}
+
+pub fn portuguese_keyword_rules() -> Vec<hemodoc.structured.types.KeywordRule> {
+    [
+        hemodoc.structured.types.KeywordRule {
+            category: "Língua Portuguesa"
+            subcategory: "Gramática"
+            keywords: ["crase", "concordancia", "acentuacao", "lingua portuguesa"]
+            tags: ["lp"]
+            weight: 2
+        }
+        hemodoc.structured.types.KeywordRule {
+            category: "Direito Administrativo"
+            subcategory: "Princípios"
+            keywords: ["administracao publica", "licitacao", "ato administrativo", "legalidade"]
+            tags: ["dir"]
+            weight: 2
+        }
+        hemodoc.structured.types.KeywordRule {
+            category: "Redes e Segurança"
+            subcategory: "Protocolos"
+            keywords: ["firewall", "tcp", "criptografia", "rede"]
+            tags: ["redes"]
+            weight: 3
+        }
+        hemodoc.structured.types.KeywordRule {
+            category: "Economia e Finanças"
+            subcategory: "Macroeconomia"
+            keywords: ["inflacao", "juros", "orcamento", "pib", "precos"]
+            tags: ["econ"]
+            weight: 2
+        }
+    ]
+}
+
+pub fn sample_tf_booklet() -> str {
+    "RASCUNHO\nPAGINA 1\nCaderno de Prova — Concurso Exemplo\nBLOCO A\nTexto I\nConsidere o trecho sobre acentuação e coração.\nJulgue os itens.\n1 A crase admite emprego em alguns casos da língua portuguesa.\n2 A administração pública obedece ao princípio da legalidade.\n3 Este item foi retirado da avaliação.\nCONCURSO EXEMPLO\n"
+}
+
+pub fn sample_tf_key() -> str {
+    "Item 1 2 3\nKey C E ANULADA\n"
+}
+
+pub fn sample_mc_booklet() -> str {
+    "DRAFT\nProva Objetiva\nBLOCO B\n1. Sobre redes e segurança da informação:\n(A) Um firewall nunca filtra pacotes.\n(B) TCP é um protocolo de transporte.\n(C) HTML é um protocolo de transporte.\n(D) JPEG é um protocolo de transporte.\n(E) CSV é um protocolo de transporte.\n2. Sobre economia e finanças públicas:\n(A) A inflação mede o nível geral de preços.\n(B) Um orçamento não relaciona receitas.\n(C) Juros reais ignoram preços.\n(D) PIB mede apenas uma família.\n(E) Finanças públicas ignoram o orçamento.\n"
+}
+
+pub fn sample_mc_key() -> str {
+    "1-B 2-A\n"
+}
+
+pub fn parse_key(text: str, cfg: hemodoc.structured.types.ParseConfig) -> hemodoc.structured.types.AnswerKey {
+    hemodoc.structured.answer_key.parse_answer_key(
+        text,
+        hemodoc.structured.answer_key.KeyLayout.Auto,
+        "",
+        cfg.option_keys,
+        cfg.void_tokens
+    )
+}
+
+pub fn apply_classifier(a: hemodoc.structured.types.Assessment) -> hemodoc.structured.types.Assessment needs { hemodoc.structured.classifier.ItemClassifier } {
+    hemodoc.structured.classifier.classify_assessment(a)
+}
+
+pub fn parse_tf_unclassified() -> hemodoc.structured.types.Assessment {
+    let cfg = tf_config()
+    let key = parse_key(sample_tf_key(), cfg)
+    hemodoc.structured.true_false.parse_true_false(sample_tf_booklet(), .Some(key), cfg)
+}
+
+pub fn parse_mc_unclassified() -> hemodoc.structured.types.Assessment {
+    let cfg = mc_config()
+    let key = parse_key(sample_mc_key(), cfg)
+    hemodoc.structured.multiple_choice.parse_multiple_choice(sample_mc_booklet(), .Some(key), cfg)
+}
+
+priv fn push_questao(mut out: str, item: hemodoc.structured.types.StructuredItem) {
+    out.push("{")
+    hemodoc.json.push_kv_u64(mut out, "numero", item.number, false)
+    hemodoc.json.push_kv_str(mut out, "enunciado", item.prompt, true)
+    hemodoc.json.push_kv_str(mut out, "resposta", item.answer, true)
+    hemodoc.json.push_kv_bool(mut out, "anulada", item.is_void, true)
+    hemodoc.json.push_kv_str(mut out, "categoria", item.category, true)
+    hemodoc.json.push_kv_str(mut out, "subcategoria", item.subcategory, true)
+    hemodoc.json.push_kv_str(mut out, "formato", hemodoc.structured.types.format_name(item.format), true)
+    hemodoc.json.push_kv_str(mut out, "secao", item.section, true)
+    hemodoc.json.push_kv_str(mut out, "estimulo", item.stimulus, true)
+    out.push(",\"opcoes\":[")
+    for i in 0..item.options.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push("{")
+        hemodoc.json.push_kv_str(mut out, "chave", item.options[i].key, false)
+        hemodoc.json.push_kv_str(mut out, "texto", item.options[i].text, true)
+        out.push("}")
+    }
+    out.push("]")
+    out.push(",\"tags\":")
+    hemodoc.json.push_str_array(mut out, item.tags)
+    out.push("}")
+}
+
+/// Application-specific pack JSON. Domain fields stay outside `hemodoc` core.
+pub fn encode_adapter_pack_json(a: hemodoc.structured.types.Assessment) -> str {
+    let out: str = "{"
+    hemodoc.json.push_kv_str(mut out, "origem", "oficial", false)
+    hemodoc.json.push_kv_str(mut out, "concurso", "Concurso Exemplo", true)
+    hemodoc.json.push_kv_str(mut out, "orgao", "Órgão Público", true)
+    hemodoc.json.push_kv_str(mut out, "banca", "Banca Exemplo", true)
+    hemodoc.json.push_kv_str(mut out, "id", a.id, true)
+    hemodoc.json.push_kv_str(mut out, "titulo", a.title, true)
+    out.push(",\"questoes\":[")
+    for i in 0..a.items.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        push_questao(mut out, a.items[i])
+    }
+    out.push("]")
+    out.push("}")
+    out
+}
+
+priv fn println_out(msg: str) needs { std.sys.Stdio } {
+    let line = "$msg\n"
+    let line_bytes = std.bytes.of_str(line)
+    std.sys.Stdio.write_out(line_bytes.view_of()) ?? ()
+}
+
+priv fn run_tf_flow() -> u8 needs { std.sys.Stdio } {
+    try {
+        let rules = portuguese_keyword_rules()
+        provide { hemodoc.structured.classifier.ItemClassifier.KeywordRules(rules, "Geral") } {
+            let assessment = apply_classifier(parse_tf_unclassified())
+            let json = encode_adapter_pack_json(assessment)
+            let parsed = std.json.Value.parse(json)?
+            if !parsed.is_object() {
+                std.sys.Stdio.eprintln("tf adapter json is not an object")
+                return 1
+            }
+            let void_n: u64 = 0
+            for i in 0..assessment.items.len() {
+                if assessment.items[i].is_void {
+                    void_n += 1
+                }
+            }
+            let origem = hemodoc.json.val_str(parsed, "origem")
+            println_out("tf: items=${assessment.items.len()} anuladas=$void_n origem=$origem")
+            0
+        }
+    } catch {
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("tf adapter json invalid")
+            1
+        }
+    }
+}
+
+priv fn run_mc_flow() -> u8 needs { std.sys.Stdio } {
+    try {
+        let rules = portuguese_keyword_rules()
+        provide { hemodoc.structured.classifier.ItemClassifier.KeywordRules(rules, "Geral") } {
+            let assessment = apply_classifier(parse_mc_unclassified())
+            let json = encode_adapter_pack_json(assessment)
+            let parsed = std.json.Value.parse(json)?
+            if !parsed.is_object() {
+                std.sys.Stdio.eprintln("mc adapter json is not an object")
+                return 1
+            }
+            let concurso = hemodoc.json.val_str(parsed, "concurso")
+            println_out("mc: items=${assessment.items.len()} concurso=$concurso")
+            0
+        }
+    } catch {
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("mc adapter json invalid")
+            1
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let tf_rc = run_tf_flow()
+    if tf_rc != 0 {
+        return tf_rc
+    }
+    run_mc_flow()
 }

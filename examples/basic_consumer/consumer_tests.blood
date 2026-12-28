@@ -1,0 +1,137 @@
+/// VM + native tests for the standalone `hemodoc` consumer demos.
+/// Capture-free layers keep `--engine vm` happy (parameterized Mock/Stub/KeywordRules are native-only).
+namespace basic_consumer.consumer_tests
+
+priv layer DemoHttp: hemodoc.fetch.HttpTransport {
+    fn get(url: str, _cfg: hemodoc.fetch.FetchConfig) -> hemodoc.fetch.HttpResponse fails { hemodoc.fetch.FetchError } {
+        let routes = basic_consumer.mock_routes()
+        if routes.lookup(url) is .Some(resp) {
+            return resp
+        }
+        fail hemodoc.fetch.FetchError { message: "no mock route for '$url'" }
+    }
+}
+
+priv layer DemoPdf: hemodoc.pdf.PdfExtractor {
+    fn extract_text(_path: str) -> str fails { hemodoc.pdf.PdfError } {
+        basic_consumer.multipage_text()
+    }
+}
+
+priv layer DemoKeywords: hemodoc.structured.classifier.ItemClassifier {
+    fn classify(item: hemodoc.structured.types.StructuredItem) -> hemodoc.structured.types.Classification {
+        hemodoc.structured.classifier.classify_with_keyword_rules(
+            item,
+            basic_consumer.keyword_rules(),
+            "General"
+        )
+    }
+}
+
+priv fn count_pdf_urls(result: hemodoc.crawl.CrawlResult) -> u64 {
+    let n: u64 = 0
+    for i in 0..result.pdf_urls.len() {
+        if result.pdf_urls[i].contains(".pdf") {
+            n += 1
+        }
+    }
+    n
+}
+
+priv fn jsonl_line_count(jsonl: str) -> u64 fails { std.json.Bad } {
+    let lines = jsonl.split("\n")
+    let n: u64 = 0
+    for i in 0..lines.len() {
+        let line = lines[i].trim()
+        if line.is_empty() {
+            continue
+        }
+        let value = std.json.Value.parse(line)?
+        assert value.is_object()
+        n += 1
+    }
+    n
+}
+
+test "crawl: mock transport discovers PDF links and encodes valid JSON" {
+    provide { DemoHttp } {
+        let result = basic_consumer.crawl_sample()?
+        assert result.seed_url == "https://example.com/"
+        assert result.visited_pages.len() >= 1
+        assert result.visited_pages[0] == "https://example.com/"
+        assert count_pdf_urls(result) >= 1
+        let saw_guide = false
+        let saw_manual = false
+        for i in 0..result.pdf_urls.len() {
+            if result.pdf_urls[i].contains("guide.pdf") {
+                saw_guide = true
+            }
+            if result.pdf_urls[i].contains("manual.pdf") {
+                saw_manual = true
+            }
+        }
+        assert saw_guide
+        assert saw_manual
+        let pdf_links: u64 = 0
+        for i in 0..result.discovered_links.len() {
+            if result.discovered_links[i].is_pdf {
+                pdf_links += 1
+            }
+        }
+        assert pdf_links >= 1
+
+        let json = hemodoc.export.encode_crawl_result_json(result)
+        let parsed = std.json.Value.parse(json)?
+        assert parsed.is_object()
+        assert hemodoc.json.val_str(parsed, "seedUrl") == "https://example.com/"
+        let pdfs = hemodoc.json.val_str_vec(parsed, "pdfUrls")
+        assert pdfs.len() >= 1
+    }
+}
+
+test "extract: Stub multi-page form-feed document exports valid JSON and Markdown" {
+    provide { DemoPdf } {
+        let doc = basic_consumer.extract_sample()?
+        assert doc.source == "virtual.pdf"
+        assert doc.pages.len() == 2
+        assert doc.pages[0].number == 1
+        assert doc.pages[1].number == 2
+        assert doc.title == "Annual Summary" || doc.full_text.contains("Annual Summary")
+        assert doc.full_text.contains("reading habits")
+        assert doc.full_text.contains("second page")
+
+        let json = hemodoc.export.encode_document_json(doc)
+        let parsed = std.json.Value.parse(json)?
+        assert parsed.is_object()
+        assert hemodoc.json.val_str(parsed, "source") == "virtual.pdf"
+        let pages = parsed.get("pages")?
+        assert pages.is_array()
+        assert pages.len() == 2
+        let md = hemodoc.export.encode_document_markdown(doc)
+        assert md.contains("Annual Summary") || md.contains("INTRODUCTION")
+    }
+}
+
+test "true_false: KeywordRules classify items and JSONL lines parse" {
+    provide { DemoKeywords } {
+        let assessment = basic_consumer.classify_sample(basic_consumer.parse_tf_sample())
+        assert assessment.errors.is_empty()
+        assert assessment.items.len() == 3
+        assert assessment.items[0].format is hemodoc.structured.types.ItemFormat.TrueFalse
+        assert assessment.items[0].options.len() == 2
+        assert assessment.items[0].options[0].key == "T"
+        assert assessment.items[1].category == "Networking"
+        assert assessment.items[1].subcategory == "Protocols"
+        assert assessment.items[2].category == "Economics"
+        assert assessment.items[0].category == "General" || assessment.items[0].category == "Networking" || assessment.items[0].category == "Economics"
+
+        let jsonl = hemodoc.export.encode_assessment_jsonl(assessment)
+        assert jsonl.ends_with("\n")
+        assert jsonl_line_count(jsonl)? == assessment.items.len()
+        let first = jsonl.split("\n")[0]
+        let line = std.json.Value.parse(first)?
+        assert line.is_object()
+        assert hemodoc.json.val_str(line, "assessmentId") == assessment.id
+        assert hemodoc.json.val_str(line, "format") == "true_false"
+    }
+}
