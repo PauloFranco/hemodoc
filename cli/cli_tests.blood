@@ -1,0 +1,307 @@
+/// Offline unit tests for hemodoc CLI argument parsing. No network, no filesystem.
+namespace hemodoc_cli.cli_tests
+
+priv fn expect_usage(args: Vec<str>) -> str {
+    try {
+        let _ = hemodoc_cli.parse_args(args)?
+        ""
+    } catch {
+        hemodoc_cli.UsageError { message } => message
+    }
+}
+
+priv fn assert_usage_contains(args: Vec<str>, needle: str) {
+    let msg = expect_usage(args)
+    assert !msg.is_empty()
+    assert msg.contains(needle)
+}
+
+test "parse_args: help and version tokens" {
+    let h1 = hemodoc_cli.parse_args(["--help"])?
+    assert h1 is hemodoc_cli.Command.Help
+    let h2 = hemodoc_cli.parse_args(["-h"])?
+    assert h2 is hemodoc_cli.Command.Help
+    let h3 = hemodoc_cli.parse_args(["help"])?
+    assert h3 is hemodoc_cli.Command.Help
+    let h4 = hemodoc_cli.parse_args(["inspect", "--help"])?
+    assert h4 is hemodoc_cli.Command.Help
+    let v1 = hemodoc_cli.parse_args(["--version"])?
+    assert v1 is hemodoc_cli.Command.Version
+    let v2 = hemodoc_cli.parse_args(["-V"])?
+    assert v2 is hemodoc_cli.Command.Version
+    let v3 = hemodoc_cli.parse_args(["version"])?
+    assert v3 is hemodoc_cli.Command.Version
+    assert hemodoc_cli.version_line() == "hemodoc ${hemodoc.VERSION}"
+    assert hemodoc_cli.version_line().starts_with("hemodoc ")
+}
+
+test "usage_text lists every command and flag" {
+    let u = hemodoc_cli.usage_text()
+    assert u.contains("inspect")
+    assert u.contains("extract")
+    assert u.contains("fetch")
+    assert u.contains("crawl")
+    assert u.contains("parse")
+    assert u.contains("run")
+    assert u.contains("--format")
+    assert u.contains("--out")
+    assert u.contains("--from-text")
+    assert u.contains("--bpdf-bin")
+    assert u.contains("--require-pdf")
+    assert u.contains("--overwrite")
+    assert u.contains("--max-bytes")
+    assert u.contains("--max-depth")
+    assert u.contains("--max-pages")
+    assert u.contains("--same-host")
+    assert u.contains("--any-host")
+    assert u.contains("--path-prefix")
+    assert u.contains("--pdf-only")
+    assert u.contains("--no-robots")
+    assert u.contains("--download-dir")
+    assert u.contains("--profile")
+    assert u.contains("--input")
+    assert u.contains("--supplemental")
+    assert u.contains("--answer-key")
+    assert u.contains("--supplemental-key")
+    assert u.contains("--booklet")
+    assert u.contains("--split-offset")
+    assert u.contains("--lang")
+    assert u.contains("--manifest")
+    assert u.contains("--job")
+    assert u.contains("--inbox-dir")
+    assert u.contains("--out-dir")
+    assert u.contains("--offline")
+    assert u.contains("--version")
+    assert u.contains("--help")
+}
+
+test "parse_args: inspect defaults and format flag" {
+    let c = hemodoc_cli.parse_args(["inspect", "file.pdf"])?
+    match c {
+        hemodoc_cli.Command.Inspect { path, format } => {
+            assert path == "file.pdf"
+            assert format == "text"
+        }
+        _ => assert false
+    }
+    let j = hemodoc_cli.parse_args(["inspect", "--format", "json", "file.pdf"])?
+    match j {
+        hemodoc_cli.Command.Inspect { path, format } => {
+            assert path == "file.pdf"
+            assert format == "json"
+        }
+        _ => assert false
+    }
+    let t = hemodoc_cli.parse_args(["inspect", "file.pdf", "--format", "text"])?
+    match t {
+        hemodoc_cli.Command.Inspect { format, .. } => assert format == "text"
+        _ => assert false
+    }
+}
+
+test "parse_args: extract defaults and flags" {
+    let c = hemodoc_cli.parse_args(["extract", "doc.pdf"])?
+    match c {
+        hemodoc_cli.Command.Extract { path, format, out, from_text, bpdf_bin } => {
+            assert path == "doc.pdf"
+            assert format == "md"
+            assert out == ""
+            assert !from_text
+            assert bpdf_bin == "bpdf"
+        }
+        _ => assert false
+    }
+    let f = hemodoc_cli.parse_args(["extract", "notes.txt", "--from-text", "--format", "json", "--out", "out.md", "--bpdf-bin", "/opt/bpdf"])?
+    match f {
+        hemodoc_cli.Command.Extract { path, format, out, from_text, bpdf_bin } => {
+            assert path == "notes.txt"
+            assert format == "json"
+            assert out == "out.md"
+            assert from_text
+            assert bpdf_bin == "/opt/bpdf"
+        }
+        _ => assert false
+    }
+    let txt = hemodoc_cli.parse_args(["extract", "a.txt", "--format", "text", "--from-text"])?
+    match txt {
+        hemodoc_cli.Command.Extract { format, from_text, .. } => {
+            assert format == "text"
+            assert from_text
+        }
+        _ => assert false
+    }
+}
+
+test "parse_args: fetch requires out and records flags" {
+    let c = hemodoc_cli.parse_args(["fetch", "https://example.com/a.pdf", "--out", "a.pdf"])?
+    match c {
+        hemodoc_cli.Command.Fetch { url, out, require_pdf, overwrite, max_bytes } => {
+            assert url == "https://example.com/a.pdf"
+            assert out == "a.pdf"
+            assert !require_pdf
+            assert !overwrite
+            assert max_bytes == 0
+        }
+        _ => assert false
+    }
+    let f = hemodoc_cli.parse_args(["fetch", "https://example.com/a.pdf", "--out", "a.pdf", "--require-pdf", "--overwrite", "--max-bytes", "4096"])?
+    match f {
+        hemodoc_cli.Command.Fetch { require_pdf, overwrite, max_bytes, .. } => {
+            assert require_pdf
+            assert overwrite
+            assert max_bytes == 4096
+        }
+        _ => assert false
+    }
+}
+
+test "parse_args: crawl defaults and flags" {
+    let c = hemodoc_cli.parse_args(["crawl", "https://example.com/"])?
+    match c {
+        hemodoc_cli.Command.Crawl { url, max_depth, max_pages, same_host, path_prefix, pdf_only, respect_robots, download_dir, format } => {
+            assert url == "https://example.com/"
+            assert max_depth == 2
+            assert max_pages == 25
+            assert same_host
+            assert path_prefix == ""
+            assert !pdf_only
+            assert respect_robots
+            assert download_dir == ""
+            assert format == "json"
+        }
+        _ => assert false
+    }
+    let f = hemodoc_cli.parse_args(["crawl", "https://example.com/docs", "--max-depth", "4", "--max-pages", "9", "--any-host", "--path-prefix", "/docs", "--pdf-only", "--no-robots", "--download-dir", "/tmp/pdfs", "--format", "text"])?
+    match f {
+        hemodoc_cli.Command.Crawl { max_depth, max_pages, same_host, path_prefix, pdf_only, respect_robots, download_dir, format, .. } => {
+            assert max_depth == 4
+            assert max_pages == 9
+            assert !same_host
+            assert path_prefix == "/docs"
+            assert pdf_only
+            assert !respect_robots
+            assert download_dir == "/tmp/pdfs"
+            assert format == "text"
+        }
+        _ => assert false
+    }
+    let s = hemodoc_cli.parse_args(["crawl", "https://example.com/", "--same-host", "--format", "json"])?
+    match s {
+        hemodoc_cli.Command.Crawl { same_host, format, .. } => {
+            assert same_host
+            assert format == "json"
+        }
+        _ => assert false
+    }
+}
+
+test "parse_args: parse defaults and flags" {
+    let c = hemodoc_cli.parse_args(["parse", "--profile", "document", "--input", "a.txt"])?
+    match c {
+        hemodoc_cli.Command.Parse { profile, input_path, supplemental, answer_key, supplemental_key, booklet, split_offset, lang, format, out, from_text, bpdf_bin } => {
+            assert profile == "document"
+            assert input_path == "a.txt"
+            assert supplemental == ""
+            assert answer_key == ""
+            assert supplemental_key == ""
+            assert booklet == ""
+            assert split_offset == 0
+            assert lang == "en"
+            assert format == "json"
+            assert out == ""
+            assert !from_text
+            assert bpdf_bin == "bpdf"
+        }
+        _ => assert false
+    }
+    let tf = hemodoc_cli.parse_args(["parse", "--profile", "true_false", "--input", "quiz.txt", "--answer-key", "key.txt", "--lang", "pt", "--format", "md", "--from-text", "--out", "out.md"])?
+    match tf {
+        hemodoc_cli.Command.Parse { profile, lang, format, from_text, out, answer_key, .. } => {
+            assert profile == "true_false"
+            assert lang == "pt"
+            assert format == "md"
+            assert from_text
+            assert out == "out.md"
+            assert answer_key == "key.txt"
+        }
+        _ => assert false
+    }
+    let mc = hemodoc_cli.parse_args(["parse", "--profile", "multiple_choice", "--input", "p1.txt", "--supplemental", "p2.txt", "--answer-key", "k1.txt", "--supplemental-key", "k2.txt", "--booklet", "BOOKLET 1", "--split-offset", "10", "--format", "jsonl", "--bpdf-bin", "bpdf"])?
+    match mc {
+        hemodoc_cli.Command.Parse { profile, supplemental, supplemental_key, booklet, split_offset, format, .. } => {
+            assert profile == "multiple_choice"
+            assert supplemental == "p2.txt"
+            assert supplemental_key == "k2.txt"
+            assert booklet == "BOOKLET 1"
+            assert split_offset == 10
+            assert format == "jsonl"
+        }
+        _ => assert false
+    }
+}
+
+test "parse_args: run defaults and flags" {
+    let c = hemodoc_cli.parse_args(["run", "--manifest", "jobs.json"])?
+    match c {
+        hemodoc_cli.Command.Run { manifest, job, profile, inbox_dir, out_dir, format, offline, from_text, bpdf_bin } => {
+            assert manifest == "jobs.json"
+            assert job == ""
+            assert profile == ""
+            assert inbox_dir == "."
+            assert out_dir == "."
+            assert format == "json"
+            assert !offline
+            assert !from_text
+            assert bpdf_bin == "bpdf"
+        }
+        _ => assert false
+    }
+    let f = hemodoc_cli.parse_args(["run", "--manifest", "jobs.json", "--job", "sample-tf", "--profile", "true_false", "--inbox-dir", "fixtures", "--out-dir", "/tmp/out", "--format", "md", "--offline", "--from-text", "--bpdf-bin", "/bin/bpdf"])?
+    match f {
+        hemodoc_cli.Command.Run { job, profile, inbox_dir, out_dir, format, offline, from_text, bpdf_bin, .. } => {
+            assert job == "sample-tf"
+            assert profile == "true_false"
+            assert inbox_dir == "fixtures"
+            assert out_dir == "/tmp/out"
+            assert format == "md"
+            assert offline
+            assert from_text
+            assert bpdf_bin == "/bin/bpdf"
+        }
+        _ => assert false
+    }
+}
+
+test "parse_args: invalid command, option, missing values, bad format, profile, lang, numbers" {
+    assert_usage_contains([], "missing command")
+    assert_usage_contains(["nope"], "unknown command")
+    assert_usage_contains(["--bogus"], "unknown option")
+    assert_usage_contains(["inspect"], "file path")
+    assert_usage_contains(["inspect", "a.pdf", "b.pdf"], "unexpected argument")
+    assert_usage_contains(["inspect", "a.pdf", "--bogus"], "unknown option")
+    assert_usage_contains(["inspect", "a.pdf", "--format"], "missing value")
+    assert_usage_contains(["inspect", "a.pdf", "--format", "xml"], "invalid value")
+    assert_usage_contains(["extract"], "file path")
+    assert_usage_contains(["extract", "a.pdf", "--format", "pdf"], "invalid value")
+    assert_usage_contains(["extract", "a.pdf", "--out"], "missing value")
+    assert_usage_contains(["extract", "a.pdf", "--bpdf-bin"], "missing value")
+    assert_usage_contains(["fetch", "https://example.com/a.pdf"], "--out")
+    assert_usage_contains(["fetch"], "URL")
+    assert_usage_contains(["fetch", "https://example.com/a.pdf", "--out", "a.pdf", "--max-bytes", "nope"], "invalid number")
+    assert_usage_contains(["crawl"], "URL")
+    assert_usage_contains(["crawl", "https://example.com/", "--max-depth", "x"], "invalid number")
+    assert_usage_contains(["crawl", "https://example.com/", "--max-pages", ""], "missing value")
+    assert_usage_contains(["crawl", "https://example.com/", "--format", "md"], "invalid value")
+    assert_usage_contains(["parse"], "--profile")
+    assert_usage_contains(["parse", "--profile", "document"], "--input")
+    assert_usage_contains(["parse", "--profile", "nope", "--input", "a.txt"], "invalid value")
+    assert_usage_contains(["parse", "--profile", "document", "--input", "a.txt", "--lang", "de"], "invalid value")
+    assert_usage_contains(["parse", "--profile", "document", "--input", "a.txt", "--format", "jsonl"], "jsonl")
+    assert_usage_contains(["parse", "--profile", "true_false", "--input", "a.txt", "--format", "text"], "invalid value")
+    assert_usage_contains(["parse", "--profile", "true_false", "--input", "a.txt", "--split-offset", "abc"], "invalid number")
+    assert_usage_contains(["parse", "positional"], "unexpected argument")
+    assert_usage_contains(["run"], "--manifest")
+    assert_usage_contains(["run", "--manifest", "jobs.json", "--format", "xml"], "invalid value")
+    assert_usage_contains(["run", "--manifest", "jobs.json", "--unknown"], "unknown option")
+    assert_usage_contains(["run", "jobs.json"], "unexpected argument")
+}
