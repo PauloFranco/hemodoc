@@ -1,8 +1,11 @@
-# Local downloaded PDFs, cache, build artifacts, and output packs
-inbox/*.pdf
-cache/
-out/
-apostilando-crawler
-.b2-*
 .blood/
+target/
+inbox/
+out/
+bin/
+*.pdf
+*.PDF
 *.tmp
+*.log
+.DS_Store
+Thumbs.db

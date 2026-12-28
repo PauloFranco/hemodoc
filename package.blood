@@ -1,7 +1,6 @@
 Package {
-    name: "apostilando_crawler"
+    name: "hemodoc"
     version: "0.1.0"
-    toolchain: "0.0.25"
-    entry: "apostilando_crawler.main"
-    caps: [.Env, .Fs, .Net, .Process, .Stdio]
+    src: "src"
+    caps: [.Fs, .Process]
 }
