@@ -1,0 +1,9 @@
+Package {
+    name: "concurso_adapter"
+    version: "0.1.0"
+    entry: "concurso_adapter.main"
+    caps: [.Fs, .Process, .Stdio]
+    deps: [
+        Dep { name: "hemodoc", source: .Path { path: "../.." }, caps: [.Fs, .Process] }
+    ]
+}

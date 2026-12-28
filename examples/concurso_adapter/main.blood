@@ -1,0 +1,6 @@
+namespace concurso_adapter
+
+pub fn main() -> u8 {
+    let _ = hemodoc.VERSION
+    0
+}

@@ -1,0 +1,9 @@
+Package {
+    name: "hemodoc_cli"
+    version: "0.1.0"
+    entry: "hemodoc_cli.main"
+    caps: [.Env, .Fs, .Process, .Stdio]
+    deps: [
+        Dep { name: "hemodoc", source: .Path { path: ".." }, caps: [.Fs, .Process] }
+    ]
+}

@@ -1,0 +1,6 @@
+namespace hemodoc_cli
+
+pub fn main() -> u8 {
+    let _ = hemodoc.VERSION
+    0
+}

@@ -1,0 +1,9 @@
+Package {
+    name: "basic_consumer"
+    version: "0.1.0"
+    entry: "basic_consumer.main"
+    caps: [.Fs, .Process, .Stdio]
+    deps: [
+        Dep { name: "hemodoc", source: .Path { path: "../.." }, caps: [.Fs, .Process] }
+    ]
+}
