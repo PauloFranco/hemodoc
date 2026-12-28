@@ -1,0 +1,643 @@
+/// Domain-agnostic HTML link discovery and BFS crawl with robots.txt support.
+namespace hemodoc.crawl
+
+@derive(Show)
+pub struct RobotsPolicy {
+    pub disallowed_prefixes: Vec<str>
+    pub allowed_prefixes: Vec<str>
+}
+
+priv struct RobotsGroup {
+    agents: Vec<str>
+    allows: Vec<str>
+    disallows: Vec<str>
+}
+
+priv fn strip_robots_comment(line: str) -> str {
+    for i in 0..line.len() {
+        if line.byte(i) == '#' {
+            if i == 0 {
+                return ""
+            }
+            return line[0..i].clone()
+        }
+    }
+    line.clone()
+}
+
+priv fn split_robots_field(line: str) -> Option<(str, str)> {
+    let t = strip_robots_comment(line).trim()
+    if t.is_empty() {
+        return .None
+    }
+    let colon = try { t.find(":")? } catch {
+        NotFound { .. } => { return .None }
+    }
+    let key = t[0..colon].clone().trim()
+    let val = if colon + 1 < t.len() { t[(colon + 1)..t.len()].clone().trim() } else { "" }
+    .Some((key, val))
+}
+
+priv fn ua_product_token(user_agent: str) -> str {
+    let i: u64 = 0
+    while i < user_agent.len() {
+        let b = user_agent.byte(i)
+        if b == '/' || b == ' ' {
+            break
+        }
+        i += 1
+    }
+    if i == 0 { user_agent.clone() } else { user_agent[0..i].clone() }
+}
+
+priv fn agent_matches(group_agent: str, user_agent: str) -> bool {
+    let ga = group_agent.trim()
+    if ga.is_empty() || std.text.eq_ignore_ascii_case(ga, "*") {
+        return false
+    }
+    if std.text.eq_ignore_ascii_case(ga, user_agent) {
+        return true
+    }
+    std.text.eq_ignore_ascii_case(ga, ua_product_token(user_agent))
+}
+
+priv fn group_is_star(g: RobotsGroup) -> bool {
+    for i in 0..g.agents.len() {
+        if std.text.eq_ignore_ascii_case(g.agents[i].trim(), "*") {
+            return true
+        }
+    }
+    false
+}
+
+priv fn group_matches_ua(g: RobotsGroup, user_agent: str) -> bool {
+    for i in 0..g.agents.len() {
+        if agent_matches(g.agents[i], user_agent) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn append_unique(mut xs: Vec<str>, s: str) {
+    for i in 0..xs.len() {
+        if xs[i] == s {
+            return
+        }
+    }
+    xs.push(s.clone())
+}
+
+priv fn flush_robots_group(mut groups: Vec<RobotsGroup>, mut agents: Vec<str>, mut allows: Vec<str>, mut disallows: Vec<str>) {
+    if agents.is_empty() {
+        return
+    }
+    groups.push(RobotsGroup {
+        agents: std.mem.take(mut agents)
+        allows: std.mem.take(mut allows)
+        disallows: std.mem.take(mut disallows)
+    })
+}
+
+/// RFC 9309 subset: exact agent group (case-insensitive) or fallback `*` group.
+pub fn parse_robots_txt(robots_text: str, user_agent: str) -> RobotsPolicy {
+    let groups: Vec<RobotsGroup> = []
+    let agents: Vec<str> = []
+    let allows: Vec<str> = []
+    let disallows: Vec<str> = []
+    let in_rules = false
+    let lines = std.text.lines(robots_text)
+    for i in 0..lines.len() {
+        let field = split_robots_field(lines[i])
+        let .Some((key, val)) = field else { continue }
+        let key_up = hemodoc.text.fold_upper_ascii(key)
+        if key_up == "USER-AGENT" {
+            if in_rules {
+                flush_robots_group(mut groups, mut agents, mut allows, mut disallows)
+                in_rules = false
+            }
+            if !val.is_empty() {
+                agents.push(val)
+            }
+        } else if key_up == "DISALLOW" {
+            in_rules = true
+            disallows.push(val)
+        } else if key_up == "ALLOW" {
+            in_rules = true
+            allows.push(val)
+        }
+    }
+    flush_robots_group(mut groups, mut agents, mut allows, mut disallows)
+
+    let matched: Vec<RobotsGroup> = []
+    for i in 0..groups.len() {
+        if group_matches_ua(groups[i], user_agent) {
+            matched.push(groups[i].clone())
+        }
+    }
+    if matched.is_empty() {
+        for i in 0..groups.len() {
+            if group_is_star(groups[i]) {
+                matched.push(groups[i].clone())
+            }
+        }
+    }
+
+    let policy = RobotsPolicy { disallowed_prefixes: [], allowed_prefixes: [] }
+    for i in 0..matched.len() {
+        let g = matched[i]
+        for j in 0..g.allows.len() {
+            if !g.allows[j].is_empty() {
+                append_unique(mut policy.allowed_prefixes, g.allows[j])
+            }
+        }
+        for j in 0..g.disallows.len() {
+            if !g.disallows[j].is_empty() {
+                append_unique(mut policy.disallowed_prefixes, g.disallows[j])
+            }
+        }
+    }
+    policy
+}
+
+/// Longest matching prefix wins; `Allow` beats `Disallow` on equal length. Empty Disallow ignored.
+pub fn is_path_allowed(policy: RobotsPolicy, path: str) -> bool {
+    let p = if path.is_empty() { "/" } else { path.clone() }
+    let best_len: u64 = 0
+    let allowed = true
+    let hit = false
+    for i in 0..policy.allowed_prefixes.len() {
+        let pref = policy.allowed_prefixes[i]
+        if !pref.is_empty() && p.starts_with(pref) {
+            if !hit || pref.len() > best_len {
+                hit = true
+                best_len = pref.len()
+                allowed = true
+            }
+        }
+    }
+    for i in 0..policy.disallowed_prefixes.len() {
+        let pref = policy.disallowed_prefixes[i]
+        if !pref.is_empty() && p.starts_with(pref) {
+            if !hit || pref.len() > best_len {
+                hit = true
+                best_len = pref.len()
+                allowed = false
+            }
+        }
+    }
+    allowed
+}
+
+@derive(Show)
+pub struct DiscoveredLink {
+    pub url: str
+    pub text: str
+    pub is_pdf: bool
+    pub depth: u64
+    pub parent_url: str
+}
+
+@derive(Show)
+pub struct CrawlConfig {
+    pub max_depth: u64
+    pub max_pages: u64
+    pub same_host_only: bool
+    pub path_prefix: str
+    pub pdf_only: bool
+    pub respect_robots: bool
+    pub fetch: hemodoc.fetch.FetchConfig
+}
+
+pub fn default_crawl_config() -> CrawlConfig {
+    CrawlConfig {
+        max_depth: 2
+        max_pages: 25
+        same_host_only: true
+        path_prefix: ""
+        pdf_only: false
+        respect_robots: true
+        fetch: hemodoc.fetch.default_fetch_config()
+    }
+}
+
+@derive(Show)
+pub struct CrawlResult {
+    pub seed_url: str
+    pub visited_pages: Vec<str>
+    pub discovered_links: Vec<DiscoveredLink>
+    pub pdf_urls: Vec<str>
+    pub errors: Vec<str>
+}
+
+/// True when the path (before `?` / `#`) ends with `.pdf`, case-insensitively.
+pub fn is_likely_pdf_url(url: str) -> bool {
+    let end = url.len()
+    let cut = end
+    for i in 0..end {
+        let b = url.byte(i)
+        if b == '?' || b == '#' {
+            cut = i
+            break
+        }
+    }
+    if cut < 4 {
+        return false
+    }
+    let a = url.byte(cut - 4)
+    let b = url.byte(cut - 3)
+    let c = url.byte(cut - 2)
+    let d = url.byte(cut - 1)
+    a == '.' && (b == 'p' || b == 'P') && (c == 'd' || c == 'D') && (d == 'f' || d == 'F')
+}
+
+priv fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn starts_at_ignore_case(s: str, at: u64, needle: str) -> bool {
+    if at + needle.len() > s.len() {
+        return false
+    }
+    for i in 0..needle.len() {
+        if ascii_lower_byte(s.byte(at + i)) != ascii_lower_byte(needle.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn is_ascii_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+priv fn decode_basic_entities(s: str) -> str {
+    s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ")
+}
+
+priv fn strip_tags(s: str) -> str {
+    let out: str = ""
+    let in_tag = false
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == '<' {
+            in_tag = true
+            i += 1
+            continue
+        }
+        if b == '>' && in_tag {
+            in_tag = false
+            i += 1
+            continue
+        }
+        if in_tag {
+            i += 1
+            continue
+        }
+        if b < 0x80 {
+            std.text.push_byte(mut out, b)
+            i += 1
+        } else if s.is_char_boundary(i) {
+            let dec = std.text.decode_char(s, i)
+            std.text.push_scalar(mut out, dec.c)
+            i += dec.len
+        } else {
+            i += 1
+        }
+    }
+    decode_basic_entities(out).trim()
+}
+
+priv fn strip_fragment(url: str) -> str {
+    for i in 0..url.len() {
+        if url.byte(i) == '#' {
+            return url[0..i].clone()
+        }
+    }
+    url.clone()
+}
+
+priv fn is_skipped_scheme(href: str) -> bool {
+    let h = std.text.lower(href.trim())
+    h.starts_with("mailto:") || h.starts_with("javascript:") || h.starts_with("tel:") || h.starts_with("data:")
+}
+
+priv fn parse_href_value(tag: str) -> Option<str> {
+    let i: u64 = 0
+    while i < tag.len() {
+        if starts_at_ignore_case(tag, i, "href") {
+            let j = i + 4
+            let k = j
+            while k < tag.len() && is_ascii_ws(tag.byte(k)) {
+                k += 1
+            }
+            if k >= tag.len() || tag.byte(k) != '=' {
+                i += 1
+                continue
+            }
+            k += 1
+            while k < tag.len() && is_ascii_ws(tag.byte(k)) {
+                k += 1
+            }
+            if k >= tag.len() {
+                return .None
+            }
+            let q = tag.byte(k)
+            if q == '"' || q == '\'' {
+                k += 1
+                let start = k
+                while k < tag.len() && tag.byte(k) != q {
+                    k += 1
+                }
+                return .Some(decode_basic_entities(tag[start..k].clone()).trim())
+            }
+            let start = k
+            while k < tag.len() && !is_ascii_ws(tag.byte(k)) && tag.byte(k) != '>' {
+                k += 1
+            }
+            return .Some(decode_basic_entities(tag[start..k].clone()).trim())
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn find_tag_gt(html: str, from: u64) -> u64 {
+    let i = from
+    let quote: u8 = 0
+    while i < html.len() {
+        let b = html.byte(i)
+        if quote != 0 {
+            if b == quote {
+                quote = 0
+            }
+            i += 1
+            continue
+        }
+        if b == '"' || b == '\'' {
+            quote = b
+            i += 1
+            continue
+        }
+        if b == '>' {
+            return i
+        }
+        i += 1
+    }
+    html.len()
+}
+
+priv fn is_anchor_open(html: str, at: u64) -> bool {
+    if !starts_at_ignore_case(html, at, "<a") {
+        return false
+    }
+    let n = at + 2
+    if n >= html.len() {
+        return true
+    }
+    let b = html.byte(n)
+    b == '>' || is_ascii_ws(b) || b == '/'
+}
+
+/// Scans `<a href>` links, resolves against `base_url`, strips fragments, skips non-http(s) schemes.
+pub fn extract_html_links(html: str, base_url: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let base = try { std.url.parse(base_url)? } catch {
+        std.Malformed { .. } => { return out }
+    }
+    let i: u64 = 0
+    while i < html.len() {
+        if !is_anchor_open(html, i) {
+            i += 1
+            continue
+        }
+        let gt = find_tag_gt(html, i + 2)
+        if gt >= html.len() {
+            break
+        }
+        let tag = html[i..(gt + 1)].clone()
+        let href_raw = parse_href_value(tag)
+        i = gt + 1
+        let close = i
+        while close + 4 <= html.len() && !starts_at_ignore_case(html, close, "</a>") {
+            close += 1
+        }
+        let inner = if close + 4 <= html.len() { html[i..close].clone() } else { "" }
+        if close + 4 <= html.len() {
+            i = close + 4
+        }
+        let .Some(href0) = href_raw else { continue }
+        let href = href0.trim()
+        if href.is_empty() || href.starts_with("#") || is_skipped_scheme(href) {
+            continue
+        }
+        let resolved = try { base.resolve(href)? } catch {
+            std.Malformed { .. } => continue
+        }
+        let abs = strip_fragment(resolved.href())
+        if abs.is_empty() {
+            continue
+        }
+        let scheme = std.text.lower(resolved.scheme)
+        if scheme != "http" && scheme != "https" {
+            continue
+        }
+        out.push((abs, strip_tags(inner)))
+    }
+    out
+}
+
+priv struct CrawlItem {
+    url: str
+    depth: u64
+    parent: str
+}
+
+priv fn url_path(u: std.url.Url) -> str {
+    if u.path.is_empty() { "/" } else { u.path.clone() }
+}
+
+priv fn hosts_equal(a: str, b: str) -> bool {
+    std.text.eq_ignore_ascii_case(a, b)
+}
+
+priv fn path_ok(cfg: CrawlConfig, path: str) -> bool {
+    if cfg.path_prefix.is_empty() {
+        return true
+    }
+    path.starts_with(cfg.path_prefix)
+}
+
+priv fn already_has(xs: Vec<str>, s: str) -> bool {
+    for i in 0..xs.len() {
+        if xs[i] == s {
+            return true
+        }
+    }
+    false
+}
+
+priv fn push_pdf(mut pdfs: Vec<str>, url: str) {
+    if !already_has(pdfs, url) {
+        pdfs.push(url.clone())
+    }
+}
+
+priv fn content_looks_pdf(resp: hemodoc.fetch.HttpResponse) -> bool {
+    let ct = std.text.lower(resp.content_type)
+    ct.contains("pdf") || hemodoc.pdf.has_pdf_magic(resp.body.view_of())
+}
+
+priv fn content_looks_html(resp: hemodoc.fetch.HttpResponse) -> bool {
+    if content_looks_pdf(resp) {
+        return false
+    }
+    let ct = std.text.lower(resp.content_type)
+    if ct.contains("html") || ct.contains("xhtml") {
+        return true
+    }
+    if ct.starts_with("image/") || ct.starts_with("audio/") || ct.starts_with("video/") || ct.starts_with("application/") {
+        return false
+    }
+    true
+}
+
+priv fn fetch_robots_policy(seed: std.url.Url, cfg: CrawlConfig) -> RobotsPolicy needs { hemodoc.fetch.HttpTransport } {
+    if !cfg.respect_robots {
+        return RobotsPolicy { disallowed_prefixes: [], allowed_prefixes: [] }
+    }
+    let robots_url = "${seed.origin()}/robots.txt"
+    let resp = try { hemodoc.fetch.fetch_bytes(robots_url, cfg.fetch)? } catch {
+        hemodoc.fetch.FetchError { .. } => {
+            return RobotsPolicy { disallowed_prefixes: [], allowed_prefixes: [] }
+        }
+    }
+    let text = std.text.from_utf8_lossy(resp.body.view_of())
+    parse_robots_txt(text, cfg.fetch.user_agent)
+}
+
+/// BFS crawl from `seed_url`. Invalid seeds fail; per-URL fetch errors are collected.
+pub fn crawl(seed_url: str, cfg: CrawlConfig) -> CrawlResult needs { hemodoc.fetch.HttpTransport } fails { hemodoc.fetch.FetchError } {
+    let seed = hemodoc.fetch.validate_url(seed_url)?
+    let seed_href = seed.href()
+    let policy = fetch_robots_policy(seed, cfg)
+    let result = CrawlResult {
+        seed_url: seed_href.clone()
+        visited_pages: []
+        discovered_links: []
+        pdf_urls: []
+        errors: []
+    }
+    let seen = Map.new<str, bool>()
+    let queue: Vec<CrawlItem> = []
+    queue.push(CrawlItem { url: seed_href.clone(), depth: 0, parent: "" })
+    seen.insert(seed_href.clone(), true)
+
+    let qi: u64 = 0
+    while qi < queue.len() && result.visited_pages.len() < cfg.max_pages {
+        let item = queue[qi].clone()
+        qi += 1
+        if item.depth > cfg.max_depth {
+            continue
+        }
+        let parsed = try { hemodoc.fetch.validate_url(item.url)? } catch {
+            hemodoc.fetch.FetchError { message } => {
+                result.errors.push("${item.url}: $message")
+                continue
+            }
+        }
+        if cfg.same_host_only && !hosts_equal(parsed.host, seed.host) {
+            continue
+        }
+        if !is_path_allowed(policy, url_path(parsed)) {
+            continue
+        }
+
+        if is_likely_pdf_url(item.url) {
+            push_pdf(mut result.pdf_urls, item.url)
+            result.discovered_links.push(DiscoveredLink {
+                url: item.url.clone()
+                text: ""
+                is_pdf: true
+                depth: item.depth
+                parent_url: item.parent.clone()
+            })
+            continue
+        }
+
+        let resp = try { hemodoc.fetch.fetch_bytes(item.url, cfg.fetch)? } catch {
+            hemodoc.fetch.FetchError { message } => {
+                result.errors.push("${item.url}: $message")
+                continue
+            }
+        }
+        result.visited_pages.push(item.url.clone())
+
+        if content_looks_pdf(resp) {
+            push_pdf(mut result.pdf_urls, item.url)
+            result.discovered_links.push(DiscoveredLink {
+                url: item.url.clone()
+                text: ""
+                is_pdf: true
+                depth: item.depth
+                parent_url: item.parent.clone()
+            })
+            continue
+        }
+        if !content_looks_html(resp) {
+            continue
+        }
+
+        let html = std.text.from_utf8_lossy(resp.body.view_of())
+        let links = extract_html_links(html, item.url)
+        for li in 0..links.len() {
+            let (link_url, link_text) = links[li]
+            let link_parsed = try { hemodoc.fetch.validate_url(link_url)? } catch {
+                hemodoc.fetch.FetchError { .. } => continue
+            }
+            let pdf = is_likely_pdf_url(link_url)
+            if pdf {
+                push_pdf(mut result.pdf_urls, link_url)
+            }
+            if cfg.same_host_only && !hosts_equal(link_parsed.host, seed.host) {
+                continue
+            }
+            if !is_path_allowed(policy, url_path(link_parsed)) {
+                continue
+            }
+            let in_prefix = path_ok(cfg, url_path(link_parsed))
+            let record = in_prefix && (!cfg.pdf_only || pdf)
+            if record {
+                let dup = for di in 0..result.discovered_links.len() {
+                    if result.discovered_links[di].url == link_url {
+                        break true
+                    }
+                } else {
+                    false
+                }
+                if !dup {
+                    result.discovered_links.push(DiscoveredLink {
+                        url: link_url.clone()
+                        text: link_text.clone()
+                        is_pdf: pdf
+                        depth: item.depth + 1
+                        parent_url: item.url.clone()
+                    })
+                }
+            }
+            if !in_prefix || pdf {
+                continue
+            }
+            if item.depth + 1 > cfg.max_depth {
+                continue
+            }
+            if seen.contains(link_url) {
+                continue
+            }
+            seen.insert(link_url.clone(), true)
+            queue.push(CrawlItem { url: link_url.clone(), depth: item.depth + 1, parent: item.url.clone() })
+        }
+    }
+    result
+}
