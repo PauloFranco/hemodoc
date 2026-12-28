@@ -1,6 +1,9 @@
 Package {
     name: "hemodoc"
-    version: "0.2.0"
+    version: "0.3.0"
     src: "src"
     caps: [.Fs, .Process]
+    deps: [
+        Dep { name: "bloodletting", source: .Git { url: "https://github.com/PauloFranco/bloodletting.git", tag: "v0.1.0" }, caps: [] }
+    ]
 }

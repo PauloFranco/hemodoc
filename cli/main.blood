@@ -23,7 +23,6 @@ priv struct ParseSpec {
     format: str
     out: str
     from_text: bool
-    bpdf_bin: str
     strip_lines: Vec<str>
 }
 
@@ -36,7 +35,6 @@ priv struct RunSpec {
     format: str
     offline: bool
     from_text: bool
-    bpdf_bin: str
 }
 
 @derive(Eq, Show)
@@ -44,7 +42,7 @@ pub enum Command {
     Help
     Version
     Inspect { path: str, format: str }
-    Extract { path: str, format: str, out: str, from_text: bool, bpdf_bin: str, strip_lines: Vec<str>, no_default_noise: bool }
+    Extract { path: str, format: str, out: str, from_text: bool, strip_lines: Vec<str>, no_default_noise: bool }
     Fetch { url: str, out: str, require_pdf: bool, overwrite: bool, max_bytes: u64 }
     Crawl {
         url: str
@@ -69,7 +67,6 @@ pub enum Command {
         format: str
         out: str
         from_text: bool
-        bpdf_bin: str
         strip_lines: Vec<str>
     }
     Run {
@@ -81,7 +78,6 @@ pub enum Command {
         format: str
         offline: bool
         from_text: bool
-        bpdf_bin: str
     }
 }
 
@@ -93,7 +89,7 @@ Usage:
   hemodoc --version | -V | version
   hemodoc --help | -h | help
   hemodoc inspect <file.pdf> [--format json|text]
-  hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--bpdf-bin <path>]
+  hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text]
               [--strip-line <text>] [--no-default-noise]
   hemodoc fetch <url> --out <path> [--require-pdf] [--overwrite] [--max-bytes N]
   hemodoc crawl <url> [--max-depth N] [--max-pages N] [--same-host|--any-host]
@@ -102,11 +98,11 @@ Usage:
   hemodoc parse --profile <document|true_false|multiple_choice> --input <path>
               [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>]
               [--booklet <label>] [--split-offset N] [--lang en|pt]
-              [--format json|jsonl|md] [--out <path>] [--from-text] [--bpdf-bin <path>]
+              [--format json|jsonl|md] [--out <path>] [--from-text]
               [--strip-line <text>]
   hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>]
               [--out-dir <dir>] [--format json|jsonl|md] [--offline]
-              [--from-text] [--bpdf-bin <path>]
+              [--from-text]
 
 Exit codes: 0 ok, 1 runtime error, 2 usage error
 "
@@ -228,7 +224,6 @@ priv fn parse_extract(rest: Vec<str>) -> Command fails { UsageError } {
     let format: str = "md"
     let out: str = ""
     let from_text = false
-    let bpdf_bin: str = "bpdf"
     let strip_lines: Vec<str> = []
     let no_default_noise = false
     let i: u64 = 0
@@ -243,8 +238,6 @@ priv fn parse_extract(rest: Vec<str>) -> Command fails { UsageError } {
             out = take_value(rest, mut i, "--out")?
         } else if tok == "--from-text" {
             from_text = true
-        } else if tok == "--bpdf-bin" {
-            bpdf_bin = take_value(rest, mut i, "--bpdf-bin")?
         } else if tok == "--strip-line" {
             strip_lines.push(take_value(rest, mut i, "--strip-line")?)
         } else if tok == "--no-default-noise" {
@@ -262,7 +255,6 @@ priv fn parse_extract(rest: Vec<str>) -> Command fails { UsageError } {
         format
         out
         from_text
-        bpdf_bin
         strip_lines
         no_default_noise
     }
@@ -373,7 +365,6 @@ priv fn parse_parse(rest: Vec<str>) -> Command fails { UsageError } {
     let format: str = "json"
     let out: str = ""
     let from_text = false
-    let bpdf_bin: str = "bpdf"
     let strip_lines: Vec<str> = []
     let i: u64 = 0
     while i < rest.len() {
@@ -403,8 +394,6 @@ priv fn parse_parse(rest: Vec<str>) -> Command fails { UsageError } {
             out = take_value(rest, mut i, "--out")?
         } else if tok == "--from-text" {
             from_text = true
-        } else if tok == "--bpdf-bin" {
-            bpdf_bin = take_value(rest, mut i, "--bpdf-bin")?
         } else if tok == "--strip-line" {
             strip_lines.push(take_value(rest, mut i, "--strip-line")?)
         } else if is_option(tok) {
@@ -435,7 +424,6 @@ priv fn parse_parse(rest: Vec<str>) -> Command fails { UsageError } {
         format
         out
         from_text
-        bpdf_bin
         strip_lines
     }
 }
@@ -449,7 +437,6 @@ priv fn parse_run(rest: Vec<str>) -> Command fails { UsageError } {
     let format: str = "json"
     let offline = false
     let from_text = false
-    let bpdf_bin: str = "bpdf"
     let i: u64 = 0
     while i < rest.len() {
         let tok = rest[i]
@@ -472,8 +459,6 @@ priv fn parse_run(rest: Vec<str>) -> Command fails { UsageError } {
             offline = true
         } else if tok == "--from-text" {
             from_text = true
-        } else if tok == "--bpdf-bin" {
-            bpdf_bin = take_value(rest, mut i, "--bpdf-bin")?
         } else if is_option(tok) {
             fail UsageError { message: "unknown option: $tok" }
         } else {
@@ -493,7 +478,6 @@ priv fn parse_run(rest: Vec<str>) -> Command fails { UsageError } {
         format
         offline
         from_text
-        bpdf_bin
     }
 }
 
@@ -691,7 +675,7 @@ priv fn load_raw_text(path: str) -> str needs { hemodoc.pdf.PdfExtractor } fails
     }
 }
 
-priv fn cmd_extract(path: str, format: str, out: str, from_text: bool, bpdf_bin: str, strip_lines: Vec<str>, no_default_noise: bool) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError } {
+priv fn cmd_extract(path: str, format: str, out: str, from_text: bool, strip_lines: Vec<str>, no_default_noise: bool) needs { std.sys.Fs, std.sys.Stdio } fails { RuntimeError } {
     let rules = if no_default_noise {
         hemodoc.doc.NoiseRules {
             exact_lines: []
@@ -711,7 +695,7 @@ priv fn cmd_extract(path: str, format: str, out: str, from_text: bool, bpdf_bin:
             load_document(path, rules)?
         }
     } else {
-        provide { hemodoc.pdf.PdfExtractor.BpdfCli(bpdf_bin) } {
+        provide { hemodoc.pdf.PdfExtractor.Native } {
             load_document(path, rules)?
         }
     }
@@ -900,13 +884,13 @@ priv fn run_parse_body(spec: ParseSpec) needs { hemodoc.pdf.PdfExtractor, std.sy
     }
 }
 
-priv fn cmd_parse(spec: ParseSpec) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { RuntimeError } {
+priv fn cmd_parse(spec: ParseSpec) needs { std.sys.Fs, std.sys.Stdio } fails { RuntimeError } {
     if spec.from_text {
         provide { hemodoc.pdf.PdfExtractor.PlainText } {
             run_parse_body(spec)?
         }
     } else {
-        provide { hemodoc.pdf.PdfExtractor.BpdfCli(spec.bpdf_bin) } {
+        provide { hemodoc.pdf.PdfExtractor.Native } {
             run_parse_body(spec)?
         }
     }
@@ -994,7 +978,7 @@ priv fn cmd_run(spec: RunSpec) needs { std.sys.Fs, std.sys.Stdio, std.sys.Proces
                 run_one_job(job, spec.inbox_dir, spec.out_dir, spec.format, mode)?
             }
         } else {
-            provide { hemodoc.pdf.PdfExtractor.BpdfCli(spec.bpdf_bin), hemodoc.structured.classifier.ItemClassifier.Noop } {
+            provide { hemodoc.pdf.PdfExtractor.Native, hemodoc.structured.classifier.ItemClassifier.Noop } {
                 run_one_job(job, spec.inbox_dir, spec.out_dir, spec.format, mode)?
             }
         }
@@ -1018,8 +1002,8 @@ priv fn dispatch(cmd: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
             cmd_inspect(path, format)?
             0
         }
-        Command.Extract { path, format, out, from_text, bpdf_bin, strip_lines, no_default_noise } => {
-            cmd_extract(path, format, out, from_text, bpdf_bin, strip_lines, no_default_noise)?
+        Command.Extract { path, format, out, from_text, strip_lines, no_default_noise } => {
+            cmd_extract(path, format, out, from_text, strip_lines, no_default_noise)?
             0
         }
         Command.Fetch { url, out, require_pdf, overwrite, max_bytes } => {
@@ -1030,7 +1014,7 @@ priv fn dispatch(cmd: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
             cmd_crawl(url, max_depth, max_pages, same_host, path_prefix, pdf_only, respect_robots, download_dir, format)?
             0
         }
-        Command.Parse { profile, input_path, supplemental, answer_key, supplemental_key, booklet, split_offset, lang, format, out, from_text, bpdf_bin, strip_lines } => {
+        Command.Parse { profile, input_path, supplemental, answer_key, supplemental_key, booklet, split_offset, lang, format, out, from_text, strip_lines } => {
             cmd_parse(ParseSpec {
                 profile: profile.clone()
                 input_path: input_path.clone()
@@ -1043,12 +1027,11 @@ priv fn dispatch(cmd: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
                 format: format.clone()
                 out: out.clone()
                 from_text
-                bpdf_bin: bpdf_bin.clone()
                 strip_lines: strip_lines.clone()
             })?
             0
         }
-        Command.Run { manifest, job, profile, inbox_dir, out_dir, format, offline, from_text, bpdf_bin } => {
+        Command.Run { manifest, job, profile, inbox_dir, out_dir, format, offline, from_text } => {
             cmd_run(RunSpec {
                 manifest: manifest.clone()
                 job: job.clone()
@@ -1058,7 +1041,6 @@ priv fn dispatch(cmd: Command) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
                 format: format.clone()
                 offline
                 from_text
-                bpdf_bin: bpdf_bin.clone()
             })?
             0
         }

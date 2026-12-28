@@ -1,6 +1,6 @@
 Package {
     name: "hemodoc_cli"
-    version: "0.2.0"
+    version: "0.3.0"
     entry: "hemodoc_cli.main"
     caps: [.Env, .Fs, .Process, .Stdio]
     deps: [

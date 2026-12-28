@@ -257,8 +257,141 @@ test "json: FieldSep, sep_from_index, and JsonObj round-trip" {
     assert hemodoc.json.val_u64(nested, "k") == 1
 }
 
+priv fn fmt_u64_ascii(n: u64) -> str {
+    if n == 0 {
+        return "0"
+    }
+    let digits: Vec<u8> = []
+    let v = n
+    while v > 0 {
+        digits.push('0' + (v % 10).to_u8())
+        v /= 10
+    }
+    let out: str = ""
+    let i = digits.len()
+    while i > 0 {
+        i -= 1
+        let d = digits[i]
+        if d < 128 {
+            std.text.push_byte(mut out, d)
+        }
+    }
+    out
+}
+
+priv fn push_padded_10(mut buf: Vec<u8>, n: u64) {
+    let s = fmt_u64_ascii(n)
+    let pad = if s.len() < 10 { 10 - s.len() } else { 0 }
+    for _i in 0..pad {
+        buf.push('0')
+    }
+    for i in 0..s.len() {
+        buf.push(s.byte(i))
+    }
+}
+
+priv fn push_ascii(mut buf: Vec<u8>, s: str) {
+    for i in 0..s.len() {
+        buf.push(s.byte(i))
+    }
+}
+
+priv fn build_pdf_with_xref(version: str, objs: Vec<Vec<u8>>, extra_trailer: str) -> Vec<u8> {
+    let buf: Vec<u8> = []
+    push_ascii(mut buf, "%PDF-$version\n")
+    let offsets: Vec<u64> = []
+    for i in 0..objs.len() {
+        offsets.push(buf.len())
+        push_ascii(mut buf, "${fmt_u64_ascii(i + 1)} 0 obj\n")
+        let body = objs[i]
+        for j in 0..body.len() {
+            buf.push(body[j])
+        }
+        push_ascii(mut buf, "\nendobj\n")
+    }
+    let xref_pos = buf.len()
+    let total = objs.len() + 1
+    push_ascii(mut buf, "xref\n0 ${fmt_u64_ascii(total)}\n0000000000 65535 f \n")
+    for i in 0..offsets.len() {
+        push_padded_10(mut buf, offsets[i])
+        push_ascii(mut buf, " 00000 n \n")
+    }
+    push_ascii(mut buf, "trailer\n<< /Size ${fmt_u64_ascii(total)} /Root 1 0 R")
+    if !extra_trailer.is_empty() {
+        push_ascii(mut buf, " $extra_trailer")
+    }
+    push_ascii(mut buf, " >>\nstartxref\n${fmt_u64_ascii(xref_pos)}\n%%EOF\n")
+    buf
+}
+
+priv fn obj_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    push_ascii(mut out, s)
+    out
+}
+
+priv fn stream_obj_bytes(extra_dict: str, data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    push_ascii(mut out, "<< ")
+    if !extra_dict.is_empty() {
+        push_ascii(mut out, "$extra_dict ")
+    }
+    push_ascii(mut out, "/Length ${fmt_u64_ascii(data.len())} >>\nstream\n")
+    for i in 0..data.len() {
+        out.push(data[i])
+    }
+    push_ascii(mut out, "\nendstream")
+    out
+}
+
+priv fn build_synthetic_flate_winansi_pdf() -> Vec<u8> {
+    // WinAnsi bytes for "Ação pública e coração"
+    let content: Vec<u8> = []
+    push_ascii(mut content, "BT /F1 12 Tf 72 720 Td (A")
+    content.push(0xE7u8)
+    content.push(0xE3u8)
+    push_ascii(mut content, "o p")
+    content.push(0xFAu8)
+    push_ascii(mut content, "blica e cora")
+    content.push(0xE7u8)
+    content.push(0xE3u8)
+    push_ascii(mut content, "o) Tj ET")
+    let compressed = std.compress.deflate.deflate_zlib(content.view_of())
+
+    let objs: Vec<Vec<u8>> = [
+        obj_bytes("<< /Type /Catalog /Pages 2 0 R >>")
+        obj_bytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        obj_bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+        obj_bytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+        stream_obj_bytes("/Filter /FlateDecode", compressed.view_of())
+    ]
+    build_pdf_with_xref("1.7", objs, "")
+}
+
+priv fn build_synthetic_tounicode_pdf() -> Vec<u8> {
+    let cmap = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n1 beginbfchar\n<41> <0041>\nendbfchar\nendcmap\n"
+    let objs: Vec<Vec<u8>> = [
+        obj_bytes("<< /Type /Catalog /Pages 2 0 R >>")
+        obj_bytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        obj_bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+        obj_bytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>")
+        stream_obj_bytes("", std.bytes.of_str("BT /F1 12 Tf 72 720 Td (A) Tj ET").view_of())
+        stream_obj_bytes("", std.bytes.of_str(cmap).view_of())
+    ]
+    build_pdf_with_xref("1.7", objs, "")
+}
+
+priv fn build_synthetic_encrypted_pdf() -> Vec<u8> {
+    let objs: Vec<Vec<u8>> = [
+        obj_bytes("<< /Type /Catalog /Pages 2 0 R >>")
+        obj_bytes("<< /Type /Pages /Kids [] /Count 0 >>")
+        obj_bytes("<< /Filter /Standard /V 2 /R 3 /Length 128 >>")
+    ]
+    build_pdf_with_xref("1.4", objs, "/Encrypt 3 0 R")
+}
+
 test "pdf: magic, inspect version/encrypt/pages/ToUnicode, Stub and MapStub" {
-    let pdf = std.bytes.of_str("%PDF-1.7\n1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type /Pages /Count 1 /Kids [3 0 R]>>\nendobj\n3 0 obj\n<</Type /Page /Parent 2 0 R /ToUnicode 9 0 R>>\nendobj\n")
+    let pdf = build_synthetic_tounicode_pdf()
     assert hemodoc.pdf.has_pdf_magic(pdf.view_of())
     let info = hemodoc.pdf.inspect_pdf_bytes(pdf.view_of())?
     assert info.pdf_version == "1.7"
@@ -267,11 +400,19 @@ test "pdf: magic, inspect version/encrypt/pages/ToUnicode, Stub and MapStub" {
     assert info.has_tounicode
     assert info.byte_size == pdf.len()
 
-    let enc = std.bytes.of_str("%PDF-1.4\n/Encrypt 5 0 R\n/Type /Pages\n")
+    let enc = build_synthetic_encrypted_pdf()
     let einfo = hemodoc.pdf.inspect_pdf_bytes(enc.view_of())?
+    assert einfo.pdf_version == "1.4"
     assert einfo.is_encrypted
     assert einfo.estimated_pages == 0
     assert !einfo.has_tounicode
+    let enc_extract_failed = try {
+        let _ = hemodoc.pdf.extract_pdf_bytes(enc.view_of())?
+        false
+    } catch {
+        hemodoc.pdf.PdfError { message } => message.contains("Encrypted")
+    }
+    assert enc_extract_failed
 
     let html = std.bytes.of_str("<!DOCTYPE html>")
     assert !hemodoc.pdf.has_pdf_magic(html.view_of())
@@ -292,6 +433,18 @@ test "pdf: magic, inspect version/encrypt/pages/ToUnicode, Stub and MapStub" {
         }
         assert missing
     }
+}
+
+test "pdf: pure-blood Flate/WinAnsi inspect and extract Portuguese UTF-8" {
+    let pdf = build_synthetic_flate_winansi_pdf()
+    let info = hemodoc.pdf.inspect_pdf_bytes(pdf.view_of())?
+    assert info.pdf_version == "1.7"
+    assert !info.is_encrypted
+    assert info.estimated_pages == 1
+    assert info.byte_size == pdf.len()
+
+    let extracted = hemodoc.pdf.extract_pdf_bytes(pdf.view_of())?
+    assert extracted.contains("Ação pública e coração")
 }
 
 test "doc: form-feed pages, noise rules, U+FFFD warning, headings, extract_document stub" {
