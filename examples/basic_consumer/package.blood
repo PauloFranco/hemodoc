@@ -1,6 +1,6 @@
 Package {
     name: "basic_consumer"
-    version: "0.3.0"
+    version: "0.3.1"
     entry: "basic_consumer.main"
     caps: [.Fs, .Process, .Stdio]
     deps: [

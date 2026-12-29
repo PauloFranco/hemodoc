@@ -19,7 +19,7 @@ Source: [`cli/main.blood`](../cli/main.blood).
 ## Meta commands
 
 ```text
-hemodoc --version | -V | version    Prints: hemodoc 0.3.0
+hemodoc --version | -V | version    Prints: hemodoc 0.3.1
 hemodoc --help | -h | help          Prints usage for all six subcommands
 ```
 
@@ -42,7 +42,7 @@ hemodoc extract <file> [--format md|json|text] [--out <path>]
                 [--from-text] [--strip-line <text>] [--no-default-noise]
 ```
 
-Uses `PdfExtractor.PlainText` when `--from-text` is passed, otherwise pure-Blood `PdfExtractor.Native` (`bloodletting@v0.1.0`, zero external PDF binary, no `std.sys.Process`). Pass `--strip-line <text>` (repeatable) to drop extra noise lines, and `--no-default-noise` to disable `default_noise_rules()`.
+Uses `PdfExtractor.PlainText` when `--from-text` is passed, otherwise pure-Blood `PdfExtractor.Native` (`bloodletting@v0.1.1`, zero external PDF binary, no `std.sys.Process`). Pass `--strip-line <text>` (repeatable) to drop extra noise lines, and `--no-default-noise` to disable `default_noise_rules()`.
 
 | `--format` | Output |
 | --- | --- |

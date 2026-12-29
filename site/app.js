@@ -68,7 +68,7 @@
 
   // Hero install tabs
   const INSTALL_SNIPPETS = {
-    dep: 'blood pkg add github:PauloFranco/hemodoc@v0.3.0 --caps Fs,Process',
+    dep: 'blood pkg add github:PauloFranco/hemodoc@v0.3.1 --caps Fs,Process',
     cli: 'blood build hemodoc_cli.main --release',
     agent: 'Set up hemodoc from https://github.com/PauloFranco/hemodoc and read skills/hemodoc/SKILL.md.',
     smoke: 'hemodoc run --manifest fixtures/sample-manifest.json --inbox-dir fixtures \\\n    --out-dir /tmp/hemodoc-out --from-text --offline --format json'
@@ -246,7 +246,7 @@
     },
     extract: {
       usage: 'hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--strip-line <text>] [--no-default-noise]',
-      desc: 'Extracts pages with pure-Blood PdfExtractor.Native (bloodletting@v0.1.0) or PlainText, strips noise, and emits Markdown (default), JSON, or plain full_text. Writes --out atomically.',
+      desc: 'Extracts pages with pure-Blood PdfExtractor.Native (bloodletting@v0.1.1) or PlainText, strips noise, and emits Markdown (default), JSON, or plain full_text. Writes --out atomically.',
       flags: [
         ['--format md|json|text', 'Output serializer (default: md)'],
         ['--out <path>', 'Write atomically instead of stdout'],

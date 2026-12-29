@@ -56,7 +56,7 @@ jobs:
           blood build hemodoc_cli.main --release -o /tmp/hemodoc-ci
 
           /tmp/hemodoc-ci --version | tee /tmp/hemodoc-ci-version.txt
-          grep -Fq 'hemodoc 0.3.0' /tmp/hemodoc-ci-version.txt
+          grep -Fq 'hemodoc 0.3.1' /tmp/hemodoc-ci-version.txt
 
           python3 - <<'PY'
           def build_smoke_pdf(text: str) -> bytes:

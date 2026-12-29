@@ -1,6 +1,6 @@
 Package {
     name: "concurso_adapter"
-    version: "0.3.0"
+    version: "0.3.1"
     entry: "concurso_adapter.main"
     caps: [.Fs, .Process, .Stdio]
     deps: [

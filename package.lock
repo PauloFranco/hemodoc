@@ -3,10 +3,10 @@ Lock {
     LockedDep {
       name: "bloodletting"
       url: "https://github.com/PauloFranco/bloodletting.git"
-      version: "0.1.0"
-      ref: "refs/tags/v0.1.0"
-      commit: "e56490fb2f8cb8da9ed415c7f6260d48f049b134"
-      hash: "blake3:cff4cb6efc7cd7f8cd56b29c9a965d559aa0af5447eddaf7d47e7702373ab872"
+      version: "0.1.1"
+      ref: "refs/tags/v0.1.1"
+      commit: "44d2c030a4679f6e22b690bdbe37606b5ffb2ee7"
+      hash: "blake3:32cf7c0879c93bf391c48c800a73f7b285f84b1dce0b2e64be6dd6817432ae62"
     }
   ]
 }

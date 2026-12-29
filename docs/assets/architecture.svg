@@ -27,7 +27,7 @@
   <!-- Sheet header -->
   <g font-family="ui-monospace, 'IBM Plex Mono', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace">
     <text x="40" y="42" fill="#dc1f3a" font-size="11" font-weight="700" letter-spacing="2">PLATE 01 // PIPELINE &amp; SERVICE EFFECTS</text>
-    <text x="1080" y="42" fill="#686868" font-size="11" text-anchor="end" letter-spacing="1">HEMODOC 0.3.0 · BLOOD 0.0.25</text>
+    <text x="1080" y="42" fill="#686868" font-size="11" text-anchor="end" letter-spacing="1">HEMODOC 0.3.1 · BLOOD 0.0.25</text>
     <line x1="40" y1="56" x2="1080" y2="56" stroke="#2b2424" stroke-width="1"/>
 
     <!-- Section label: stages -->

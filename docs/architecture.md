@@ -24,7 +24,7 @@
 
 Blood's built-in `pkg/pdf` is a PDF 1.4–1.7 lexer designed for split/merge and raw object access. Its text extractor is **ASCII single-byte only** and returns `Error.Unsupported` on Type0, Type3, embedded, or `/ToUnicode` fonts — the encodings used by most real-world published booklets.
 
-`hemodoc` `0.3.0` therefore embeds our pure-Blood [`bloodletting@v0.1.0`](https://github.com/PauloFranco/bloodletting) engine (`caps: []`) with **zero external PDF binaries**:
+`hemodoc` `0.3.1` therefore embeds our pure-Blood [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) engine (`caps: []`) with **zero external PDF binaries**:
 
 - `hemodoc.pdf.inspect_pdf_bytes` delegates to `bloodletting.inspect` for exact xref/ObjStm page counts, `/Encrypt`, and `/ToUnicode` detection.
 - `hemodoc.pdf.extract_pdf_bytes(bytes: [u8]) -> str` runs purely in memory with zero host capabilities.
@@ -39,7 +39,7 @@ Batch runs load a JSON object matching [`schemas/manifest.schema.json`](../schem
 ```json
 {
   "$schema": "../schemas/manifest.schema.json",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "jobs": [
     {
       "id": "sample-mc",

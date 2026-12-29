@@ -1,8 +1,8 @@
 # Library API
 
-Every library module lives under `src/` in pure Blood `0.0.25` with our companion [`bloodletting@v0.1.0`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Pure transforms have no `needs` clause; side effects are wired explicitly with `provide { ... } { ... }`.
+Every library module lives under `src/` in pure Blood `0.0.25` with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Pure transforms have no `needs` clause; side effects are wired explicitly with `provide { ... } { ... }`.
 
-Version constant: `hemodoc.VERSION` (`"0.3.0"`, [`src/version.blood`](../src/version.blood)).
+Version constant: `hemodoc.VERSION` (`"0.3.1"`, [`src/version.blood`](../src/version.blood)).
 
 ## Service effects
 
@@ -11,7 +11,7 @@ Version constant: `hemodoc.VERSION` (`"0.3.0"`, [`src/version.blood`](../src/ver
 | `hemodoc.fetch.HttpTransport` | `Unavailable` *(default)* | Offline-safe; every GET fails with `FetchError` |
 | `hemodoc.fetch.HttpTransport` | `CurlCli` | Needs `{ std.sys.Fs, std.sys.Process }`; invokes `curl` without `-L` |
 | `hemodoc.fetch.HttpTransport` | `Mock(routes)` | `Map<str, HttpResponse>`; missing URLs fail with `FetchError` |
-| `hemodoc.pdf.PdfExtractor` | `Native` | Needs `{ std.sys.Fs }` (no `std.sys.Process`); extracts PDFs via pure-Blood `bloodletting@v0.1.0` |
+| `hemodoc.pdf.PdfExtractor` | `Native` | Needs `{ std.sys.Fs }` (no `std.sys.Process`); extracts PDFs via pure-Blood `bloodletting@v0.1.1` |
 | `hemodoc.pdf.PdfExtractor` | `PlainText` | Reads `.txt` files directly (ideal for `--from-text` / VM tests) |
 | `hemodoc.pdf.PdfExtractor` | `Stub(text)` | Returns the same string for every path (`\f` splits pages) |
 | `hemodoc.pdf.PdfExtractor` | `MapStub(files)` | Per-path in-memory fixture map |
@@ -44,7 +44,7 @@ Minimal RFC 8259 writers and borrowing `std.json.Value` readers:
 - Functions:
   - `has_pdf_magic(bytes)`
   - `inspect_pdf_bytes(bytes)` — delegates to `bloodletting.inspect` for exact xref/ObjStm page counts, `/Encrypt`, and `/ToUnicode` detection
-  - `extract_pdf_bytes(bytes: [u8]) -> str` — pure in-memory extraction via `bloodletting@v0.1.0` (zero host capabilities)
+  - `extract_pdf_bytes(bytes: [u8]) -> str` — pure in-memory extraction via `bloodletting@v0.1.1` (zero host capabilities)
   - `validate_pdf_file(path)` *(needs `std.sys.Fs`)*
 - Service: `PdfExtractor` (`Native`, `PlainText`, `Stub`, `MapStub`)
 

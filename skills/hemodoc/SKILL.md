@@ -5,7 +5,7 @@ description: Use hemodoc (pure Blood 0.0.25 library and CLI) to crawl public HTT
 
 # hemodoc
 
-Pure Blood `0.0.25` library and CLI with our companion [`bloodletting@v0.1.0`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Core transforms stay pure; I/O and classification run behind three typed service effects wired with `provide { ... } { ... }`.
+Pure Blood `0.0.25` library and CLI with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Core transforms stay pure; I/O and classification run behind three typed service effects wired with `provide { ... } { ... }`.
 
 ## Pick the right path
 
@@ -24,7 +24,7 @@ Pure Blood `0.0.25` library and CLI with our companion [`bloodletting@v0.1.0`](h
 
 1. **Never pass `curl -L`.** Redirect hops must flow through `hemodoc.fetch.fetch_bytes` so `validate_url` checks each `Location` target.
 2. **Keep domain schemas outside `src/`.** Export generic `Document` / `Assessment` values and map them in consumer packages (see `examples/basic_consumer` and `examples/concurso_adapter`).
-3. **Grant `.Fs` and `.Process`** when depending on `hemodoc` with live `HttpTransport.CurlCli`: `blood pkg add github:PauloFranco/hemodoc@v0.3.0 --caps Fs,Process`. `bloodletting@v0.1.0` resolves transitively with `caps: []`; `PdfExtractor.Native` needs only `.Fs` (no `.Process`).
+3. **Grant `.Fs` and `.Process`** when depending on `hemodoc` with live `HttpTransport.CurlCli`: `blood pkg add github:PauloFranco/hemodoc@v0.3.1 --caps Fs,Process`. `bloodletting@v0.1.1` resolves transitively with `caps: []`; `PdfExtractor.Native` needs only `.Fs` (no `.Process`).
 4. **Use the zero-lint APIs.** Prefer `hemodoc.json.JsonObj` / `FieldSep` over raw comma flags, and pass `hemodoc.fetch.DownloadOptions` to `download_file`.
 5. **No domain-specific strings in `src/` or `cli/`.** CI fails if forbidden strings appear there.
 6. **No secrets or CAPTCHA bypass.** Stay honest with `DEFAULT_USER_AGENT` and respect `robots.txt`.

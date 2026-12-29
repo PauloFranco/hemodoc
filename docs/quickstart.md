@@ -1,6 +1,6 @@
 # Quickstart
 
-`hemodoc` `0.3.0` targets Blood **`0.0.25`** (`workspace.blood` pins `toolchain: "0.0.25"`). Native tests and `blood build` require **Clang 16+** and **LLD**; the VM engine does not.
+`hemodoc` `0.3.1` targets Blood **`0.0.25`** (`workspace.blood` pins `toolchain: "0.0.25"`). Native tests and `blood build` require **Clang 16+** and **LLD**; the VM engine does not.
 
 Supported development platforms: **WSL2 / Linux x86-64** (primary) and **macOS arm64**. On Windows hosts, run Blood inside WSL2.
 
@@ -17,7 +17,7 @@ blood --version
 The repository root package is the importable library (`name: "hemodoc"`, no `entry:`):
 
 ```sh
-blood pkg add github:PauloFranco/hemodoc@v0.3.0 --caps Fs,Process
+blood pkg add github:PauloFranco/hemodoc@v0.3.1 --caps Fs,Process
 ```
 
 Or add the dependency directly in `package.blood`:
@@ -25,12 +25,12 @@ Or add the dependency directly in `package.blood`:
 ```blood
 Dep {
     name: "hemodoc"
-    source: .Git { url: "https://github.com/PauloFranco/hemodoc.git", tag: "v0.3.0" }
+    source: .Git { url: "https://github.com/PauloFranco/hemodoc.git", tag: "v0.3.1" }
     caps: [.Fs, .Process]
 }
 ```
 
-Our companion [`bloodletting@v0.1.0`](https://github.com/PauloFranco/bloodletting) PDF engine resolves transitively with `caps: []`. Grant `.Fs` and `.Process` when using `HttpTransport.CurlCli` for live HTTP(S) downloads. Native PDF extraction (`PdfExtractor.Native`) needs only `.Fs`, and `extract_pdf_bytes` requires zero host capabilities. Offline tests stay completely network-free with `HttpTransport.Mock` and `PdfExtractor.Stub`.
+Our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine resolves transitively with `caps: []`. Grant `.Fs` and `.Process` when using `HttpTransport.CurlCli` for live HTTP(S) downloads. Native PDF extraction (`PdfExtractor.Native`) needs only `.Fs`, and `extract_pdf_bytes` requires zero host capabilities. Offline tests stay completely network-free with `HttpTransport.Mock` and `PdfExtractor.Stub`.
 
 ## 3. Build the CLI & examples
 
@@ -55,7 +55,7 @@ blood build concurso_adapter.main -o /tmp/ca-smoke && /tmp/ca-smoke
 
 ## 4. Built-in pure-Blood PDF extraction (`bloodletting`)
 
-No external PDF binary is required. `hemodoc` depends on our pure-Blood [`bloodletting@v0.1.0`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`), which resolves transitively through `blood pkg`.
+No external PDF binary is required. `hemodoc` depends on our pure-Blood [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`), which resolves transitively through `blood pkg`.
 
 - Use `hemodoc.pdf.extract_pdf_bytes(bytes)` for pure in-memory extraction (zero host capabilities).
 - Use `hemodoc.pdf.PdfExtractor.Native` (`needs { std.sys.Fs }`, no `std.sys.Process`) for reading PDFs from disk — this is the CLI default when `--from-text` is omitted.

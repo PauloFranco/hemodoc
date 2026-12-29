@@ -390,6 +390,42 @@ priv fn build_synthetic_encrypted_pdf() -> Vec<u8> {
     build_pdf_with_xref("1.4", objs, "/Encrypt 3 0 R")
 }
 
+priv fn build_synthetic_multipage_pdf() -> Vec<u8> {
+    let objs: Vec<Vec<u8>> = [
+        obj_bytes("<< /Type /Catalog /Pages 2 0 R >>")
+        obj_bytes("<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+        obj_bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>")
+        obj_bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>")
+        obj_bytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+        stream_obj_bytes("", std.bytes.of_str("BT /F1 12 Tf 72 720 Td (Page one last line) Tj ET").view_of())
+        stream_obj_bytes("", std.bytes.of_str("BT /F1 12 Tf 72 720 Td (Page two first line) Tj ET").view_of())
+    ]
+    build_pdf_with_xref("1.4", objs, "")
+}
+
+priv fn build_synthetic_partial_tounicode_diff_pdf() -> Vec<u8> {
+    let cmap = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n2 beginbfchar\n<41> <0041>\n<42> <0042>\nendbfchar\nendcmap\n"
+    let content: Vec<u8> = []
+    push_ascii(mut content, "BT /F1 12 Tf 72 720 Td (")
+    content.push(0x41u8) // A via ToUnicode
+    content.push(0x42u8) // B via ToUnicode
+    content.push(0x43u8) // C via BaseEncoding WinAnsiEncoding
+    content.push(0x82u8) // /ccedilla via /Differences
+    push_ascii(mut content, " ")
+    content.push(0x81u8) // /g1848 unknown subset glyph via /Differences
+    push_ascii(mut content, " ok) Tj ET")
+
+    let objs: Vec<Vec<u8>> = [
+        obj_bytes("<< /Type /Catalog /Pages 2 0 R >>")
+        obj_bytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        obj_bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+        obj_bytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [ 129 /g1848 130 /ccedilla ] >> /ToUnicode 6 0 R >>")
+        stream_obj_bytes("", content.view_of())
+        stream_obj_bytes("", std.bytes.of_str(cmap).view_of())
+    ]
+    build_pdf_with_xref("1.7", objs, "")
+}
+
 test "pdf: magic, inspect version/encrypt/pages/ToUnicode, Stub and MapStub" {
     let pdf = build_synthetic_tounicode_pdf()
     assert hemodoc.pdf.has_pdf_magic(pdf.view_of())
@@ -445,6 +481,39 @@ test "pdf: pure-blood Flate/WinAnsi inspect and extract Portuguese UTF-8" {
 
     let extracted = hemodoc.pdf.extract_pdf_bytes(pdf.view_of())?
     assert extracted.contains("Ação pública e coração")
+}
+
+test "pdf: multi-page line boundaries and partial 1-byte ToUnicode with Differences" {
+    let multi = build_synthetic_multipage_pdf()
+    let multi_raw = hemodoc.pdf.extract_pdf_bytes(multi.view_of())?
+    let multi_doc = hemodoc.doc.parse_document_text("mem:multipage", multi_raw, hemodoc.doc.default_noise_rules())
+    assert multi_doc.pages.len() == 2
+    assert multi_doc.pages[0].number == 1
+    assert multi_doc.pages[1].number == 2
+    let lines = std.text.lines(multi_doc.full_text)
+    let saw_p1 = false
+    let saw_p2 = false
+    for i in 0..lines.len() {
+        let ln = lines[i]
+        assert !(ln.contains("Page one last line") && ln.contains("Page two first line"))
+        if ln == "Page one last line" {
+            saw_p1 = true
+        }
+        if ln == "Page two first line" {
+            saw_p2 = true
+        }
+    }
+    assert saw_p1
+    assert saw_p2
+
+    let partial = build_synthetic_partial_tounicode_diff_pdf()
+    let partial_raw = hemodoc.pdf.extract_pdf_bytes(partial.view_of())?
+    let partial_doc = hemodoc.doc.parse_document_text("mem:partial", partial_raw, hemodoc.doc.default_noise_rules())
+    assert partial_doc.pages.len() == 1
+    assert partial_doc.pages[0].replacement_chars == 0
+    assert !hemodoc.text.has_replacement_char(partial_doc.full_text)
+    assert partial_doc.full_text.contains("ABCç")
+    assert partial_doc.full_text.contains("ok")
 }
 
 test "doc: form-feed pages, noise rules, U+FFFD warning, headings, extract_document stub" {
