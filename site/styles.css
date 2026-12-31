@@ -108,42 +108,6 @@
     background-size: 220px 220px;
   }
 
-  /* Signature Blood ink-stamped highlight block */
-  .bs-mark {
-    position: relative;
-    display: inline-block;
-    isolation: isolate;
-    color: var(--bs-stamp-ink-text);
-    font-weight: 700;
-    padding: 0 0.36ch;
-    margin: 0 0.14ch;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    line-height: 1.38;
-  }
-
-  .bs-mark::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 0.04em -0.18ch;
-    background: var(--bs-red);
-    border-radius: 1px;
-    filter: url(#bs-stamp-ink);
-    pointer-events: none;
-  }
-
-  .bs-mark-muted {
-    background: var(--bs-elevated);
-    color: var(--bs-ink);
-    font-weight: 600;
-    padding: 0.08em 0.5ch;
-    border: 1px solid var(--bs-line-strong);
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
   /* Code tokens */
   .tk-k { color: var(--bs-ember); font-weight: 600; }
   .tk-t { color: var(--bs-ink); }
@@ -348,36 +312,6 @@
     border-bottom-color: var(--bs-red);
   }
 
-  /* Corner registration ticks on editorial plates */
-  .bs-plate {
-    position: relative;
-    border: 1px solid var(--bs-line-strong);
-    background: var(--bs-surface);
-  }
-
-  .bs-plate::before,
-  .bs-plate::after {
-    content: "";
-    position: absolute;
-    width: 12px;
-    height: 12px;
-    border-color: var(--bs-red);
-    border-style: solid;
-    pointer-events: none;
-  }
-
-  .bs-plate::before {
-    top: -1px;
-    left: -1px;
-    border-width: 2px 0 0 2px;
-  }
-
-  .bs-plate::after {
-    bottom: -1px;
-    right: -1px;
-    border-width: 0 2px 2px 0;
-  }
-
   /* Editorial two-column band (260px left rail + fluid stage) */
   .bs-band {
     position: relative;
@@ -432,17 +366,6 @@
   .bs-rail code {
     color: var(--bs-ink);
     font-size: 0.94em;
-  }
-
-  .bs-rail a:not(.bs-rail-link) {
-    color: var(--bs-red);
-    border-bottom: 1px solid transparent;
-    transition: border-color 140ms ease, color 140ms ease;
-  }
-
-  .bs-rail a:not(.bs-rail-link):hover {
-    color: var(--bs-ink);
-    border-bottom-color: var(--bs-red);
   }
 
   .bs-rail-link {
@@ -582,61 +505,7 @@
     color: var(--bs-body);
   }
 
-  /* Effects + Capability gate + Dither emblem */
-  .bs-effects-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 230px;
-    gap: 24px;
-    align-items: start;
-  }
-
-  .bs-cap-list {
-    display: flex;
-    flex-direction: column;
-    border-top: 1px solid var(--bs-line);
-  }
-
-  .bs-cap-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
-    padding: 10px 2px;
-    border-bottom: 1px solid var(--bs-line);
-    font-size: 12.5px;
-  }
-
-  .bs-cap-name { color: var(--bs-ink); }
-  .bs-cap-ok { color: var(--bs-ink-2); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; }
-  .bs-cap-row[data-state="denied"] .bs-cap-name { color: var(--bs-ink-3); }
-  .bs-cap-row[data-state="denied"] .bs-cap-val { color: var(--bs-red); font-weight: 700; }
-  .bs-cap-row[data-state="active"] .bs-cap-val { color: var(--bs-ok); }
-
-  .bs-dither-card {
-    border: 1px solid var(--bs-line-strong);
-    background: #090909;
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .bs-dither-card img {
-    width: 100%;
-    aspect-ratio: 1;
-    object-fit: cover;
-  }
-
-  .bs-dither-cap {
-    font-size: 10.5px;
-    letter-spacing: 0.08em;
-    color: #8a8a8a;
-    text-transform: uppercase;
-    display: flex;
-    justify-content: space-between;
-  }
-
-  /* 5-stage pipeline strip */
+  /* 5-step strip */
   .bs-stage-strip {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -725,55 +594,7 @@
   .bs-stage-meta strong { color: var(--bs-ink); }
   .bs-stage-sig { color: var(--bs-red); }
 
-  .bs-plate-img {
-    width: 100%;
-    height: auto;
-    display: block;
-    background: #090909;
-  }
-
-  .bs-plate-caption {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    border-top: 1px solid var(--bs-line);
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    color: var(--bs-ink-3);
-    text-transform: uppercase;
-  }
-
-  /* CLI tables & exit codes */
-  .bs-exit-strip {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .bs-exit-item {
-    border: 1px solid var(--bs-line);
-    background: var(--bs-surface);
-    padding: 10px 14px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 12px;
-  }
-
-  .bs-exit-code {
-    font-family: var(--bs-display);
-    font-size: 24px;
-    line-height: 1;
-    color: var(--bs-ink);
-    min-width: 18px;
-  }
-
-  .bs-exit-item[data-code="1"] .bs-exit-code,
-  .bs-exit-item[data-code="2"] .bs-exit-code {
-    color: var(--bs-red);
-  }
-
+  /* CLI flag tables */
   .bs-table-wrap {
     overflow-x: auto;
     border: 1px solid var(--bs-line);
@@ -806,100 +627,7 @@
   .bs-table td:first-child { color: var(--bs-ink); white-space: nowrap; }
   .bs-table td { color: var(--bs-ink-2); }
 
-  /* SSRF Validator */
-  .bs-presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .bs-preset-btn {
-    padding: 5px 10px;
-    border: 1px solid var(--bs-line-strong);
-    background: var(--bs-surface);
-    font-size: 11px;
-    letter-spacing: 0.04em;
-    color: var(--bs-ink-2);
-    transition: border-color 140ms ease, color 140ms ease;
-  }
-
-  .bs-preset-btn:hover,
-  .bs-preset-btn[aria-pressed="true"] {
-    border-color: var(--bs-red);
-    color: var(--bs-ink);
-  }
-
-  .bs-ssrf-bar {
-    display: flex;
-    gap: 10px;
-  }
-
-  .bs-input {
-    flex: 1;
-    min-width: 0;
-    padding: 11px 14px;
-    border: 1px solid var(--bs-line-strong);
-    background: var(--bs-code-bg);
-    color: var(--bs-ink);
-    font-size: 13px;
-  }
-
-  .bs-input::placeholder { color: var(--bs-ink-3); }
-
-  .bs-verdict-box {
-    border: 1px solid var(--bs-line-strong);
-    background: var(--bs-surface);
-    padding: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .bs-verdict-box[data-verdict="blocked"] { border-color: var(--bs-red); }
-
-  .bs-verdict-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .bs-verdict-badge {
-    display: inline-block;
-    padding: 3px 10px;
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
-  .bs-verdict-box[data-verdict="blocked"] .bs-verdict-badge {
-    background: var(--bs-red);
-    color: var(--bs-stamp-ink-text);
-    filter: url(#bs-stamp-ink);
-  }
-
-  .bs-verdict-box[data-verdict="allowed"] .bs-verdict-badge {
-    background: var(--bs-elevated);
-    border: 1px solid var(--bs-ink-2);
-    color: var(--bs-ink);
-  }
-
-  .bs-verdict-rule {
-    font-size: 11px;
-    color: var(--bs-ink-3);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .bs-verdict-msg {
-    margin: 0;
-    font-size: 13px;
-    color: var(--bs-ink);
-  }
-
-  /* Collapsible technical details (<details class="bs-details">) */
+  /* Collapsible details (<details class="bs-details">) */
   .bs-details {
     border: 1px solid var(--bs-line-strong);
     background: var(--bs-surface);
@@ -949,69 +677,6 @@
   .bs-details-body {
     padding: 14px 16px;
     background: var(--bs-code-bg);
-  }
-
-  /* Module search & list */
-  .bs-modules-block {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    scroll-margin-top: 84px;
-  }
-
-  .bs-filter-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-
-  .bs-module-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1px;
-    background: var(--bs-line);
-    border: 1px solid var(--bs-line);
-  }
-
-  .bs-module-card {
-    background: var(--bs-ground);
-    padding: 15px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .bs-module-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .bs-module-name {
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--bs-ink);
-  }
-
-  .bs-module-tag {
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--bs-red);
-  }
-
-  .bs-module-desc {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.55;
-    color: var(--bs-ink-2);
-  }
-
-  .bs-module-file {
-    font-size: 11px;
-    color: var(--bs-ink-3);
   }
 
   /* Closing 2x2 grid */
@@ -1141,7 +806,7 @@
     text-shadow: 0 0 26px var(--bs-stage-glow);
   }
 
-  /* Hero Comparison Stage: Fragile Glue Scripts vs. Hemodoc */
+  /* Hero Comparison Stage: The Old Way vs. Hemodoc */
   .bs-vs-stage {
     width: min(1120px, 100%);
     margin: clamp(24px, 3.2vw, 38px) auto 0;
@@ -1432,7 +1097,7 @@
     animation: bs-bob 3.2s ease-in-out infinite;
   }
 
-  /* 5-Cell Factual KPI Ribbon */
+  /* 5-Cell KPI Ribbon */
   .bs-kpi-strip {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1452,7 +1117,7 @@
 
   .bs-kpi-val {
     font-family: var(--bs-display);
-    font-size: clamp(20px, 2.1vw, 25px);
+    font-size: clamp(19px, 2vw, 24px);
     line-height: 1.05;
     letter-spacing: 0.02em;
     color: var(--bs-ink);
@@ -1526,25 +1191,7 @@
     gap: 18px;
   }
 
-  .bs-promo-foot {
-    padding: 10px 18px;
-    border-top: 1px solid var(--bs-line);
-    font-size: 11px;
-    color: var(--bs-ink-3);
-    background: color-mix(in srgb, var(--bs-code-bg) 70%, transparent);
-  }
-
-  .bs-promo-foot a {
-    color: var(--bs-red);
-    border-bottom: 1px solid transparent;
-  }
-
-  .bs-promo-foot a:hover {
-    color: var(--bs-ink);
-    border-bottom-color: var(--bs-red);
-  }
-
-  /* Safety Boundary Flow & Deny Grid */
+  /* Safety Boundary Flow & Protection Grid */
   .bs-risk-headline {
     margin: 0;
     font-family: var(--bs-display);
@@ -1652,6 +1299,10 @@
     font-size: 11.5px;
     color: var(--bs-ink-2);
     line-height: 1.5;
+  }
+
+  .bs-deny-desc code {
+    color: var(--bs-ink);
   }
 
   /* 2x2 Real-World Feature Grid */
@@ -1851,22 +1502,7 @@
     50% { opacity: 0.75; }
   }
 
-  /* Utility helpers from hemodoc-web extras.css */
-  .bs-sr-only {
-    position: absolute;
-    left: -9999px;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-
-  .bs-effects-col {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    min-width: 0;
-  }
-
+  /* Layout helpers shared with hemodoc-web extras.css */
   .bs-cli-panel {
     display: flex;
     flex-direction: column;
@@ -1890,16 +1526,6 @@
     color: var(--bs-ink-2);
     margin: 0;
     padding: 16px;
-  }
-
-  .bs-verdict-box[data-verdict="pending"] .bs-verdict-badge {
-    background: var(--bs-elevated);
-    border: 1px solid var(--bs-line-strong);
-    color: var(--bs-ink-2);
-  }
-
-  .bs-verdict-box[data-verdict="error"] {
-    border-color: var(--bs-ember);
   }
 }
 
@@ -1933,12 +1559,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .bs-effects-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .bs-dither-card { max-width: 260px; }
-
   .bs-stage-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1964,9 +1584,7 @@
   .bs-eco-row { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
   .bs-eco-line { width: 2px; height: 28px; margin: 0 auto; }
   .bs-eco-line::after { content: "\25be"; right: -5px; top: auto; bottom: -6px; }
-  .bs-module-grid { grid-template-columns: minmax(0, 1fr); }
   .bs-props-grid { grid-template-columns: minmax(0, 1fr); }
-  .bs-exit-strip { grid-template-columns: minmax(0, 1fr); }
   .bs-stage-strip { grid-template-columns: minmax(0, 1fr); }
   .bs-outro-badge { padding: 10px 16px; font-size: 12px; }
 }

@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>hemodoc — pure Blood document crawling, extraction, and parsing</title>
-  <meta name="description" content="A pure-Blood 0.0.25 library and CLI for crawling public sites, extracting PDFs with bloodletting@v0.1.1, and parsing structured assessments. Zero external PDF binaries. SSRF-hardened per hop.">
+  <title>hemodoc — download public docs, read PDFs, and export clean Markdown &amp; JSON</title>
+  <meta name="description" content="Download public web pages and PDFs, extract clean text with bloodletting, and turn exam booklets or reports into structured Markdown and JSON — with one tool.">
   <meta name="theme-color" content="#090909">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="alternate" href="./llms.txt" type="text/plain" title="LLM documentation index">
   <link rel="canonical" href="https://paulofranco.github.io/hemodoc/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="hemodoc">
-  <meta property="og:title" content="hemodoc — pure Blood document crawling, extraction, and parsing">
-  <meta property="og:description" content="Pure-Blood bloodletting@v0.1.1 PDF engine (caps: []). Zero external PDF binaries. Typed service effects. SSRF-hardened per hop. Built in Blood 0.0.25.">
+  <meta property="og:title" content="hemodoc — download public docs, read PDFs, and export clean Markdown &amp; JSON">
+  <meta property="og:description" content="Download public web pages and PDFs, extract clean text with bloodletting, and export clean Markdown and JSON — no Python, Poppler, or extra tools to install.">
   <meta property="og:url" content="https://paulofranco.github.io/hemodoc/">
   <meta property="og:image" content="https://paulofranco.github.io/hemodoc/assets/banner.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -44,10 +44,9 @@
       </a>
       <nav class="bs-nav" aria-label="Primary">
         <a href="#why">Overview</a>
-        <a href="#pipeline">Pipeline</a>
+        <a href="#pipeline">How It Works</a>
         <a href="#security">Safety</a>
         <a href="#cli">CLI</a>
-        <a href="#library">Library</a>
         <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/README.md">Docs</a>
         <a href="https://github.com/PauloFranco/hemodoc" class="bs-nav-ext">GitHub</a>
       </nav>
@@ -58,10 +57,9 @@
     </div>
     <nav class="bs-mobile-nav" aria-label="Mobile quick links">
       <a href="#why">Overview</a>
-      <a href="#pipeline">Pipeline</a>
+      <a href="#pipeline">How It Works</a>
       <a href="#security">Safety</a>
       <a href="#cli">CLI</a>
-      <a href="#library">Library</a>
       <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/README.md">Docs</a>
       <a href="https://github.com/PauloFranco/hemodoc">GitHub</a>
     </nav>
@@ -69,25 +67,23 @@
 
   <main id="top" class="bs-main">
     <section class="bs-hero">
-      <div class="bs-rail-idx bs-hero-kicker">DOCUMENT PIPELINE // PURE BLOOD 0.0.25 // MIT</div>
+      <div class="bs-rail-idx bs-hero-kicker">DOCUMENT PIPELINE · v0.3.1 · MIT</div>
       <div class="bs-masthead">
         <img src="./assets/hemodoc-dark.svg" alt="hemodoc" class="bs-wordmark-dark">
         <img src="./assets/hemodoc-light.svg" alt="hemodoc" class="bs-wordmark-light">
       </div>
       <div class="bs-hero-sub">
         <p class="bs-hero-lead">
-          Crawl public sites, extract PDFs, and turn messy documents into clean Markdown and JSON &mdash; safely, in one pure-Blood pipeline.<br>
-          <span class="bs-mark">PER-HOP SSRF</span> and <span class="bs-mark">ZERO PDF BINARIES</span>, powered by <a href="https://bloodletting.cloud.run"><code>bloodletting@v0.1.1</code></a> (<code>caps: []</code>).
+          Download public web pages and PDFs, extract clean text, and turn exam booklets or reports into structured Markdown and JSON &mdash; with one tool.<br>
+          Built-in PDF reading powered by <a href="https://bloodletting.cloud.run"><code>bloodletting</code></a> &mdash; no Python, Poppler, or extra tools to install.
         </p>
         <div>
           <div class="bs-tabs" role="tablist" aria-label="Install methods" id="install-tabs">
-            <button role="tab" type="button" class="bs-tab" data-install="dep" aria-selected="true">Library</button>
-            <button role="tab" type="button" class="bs-tab" data-install="cli" aria-selected="false">CLI</button>
-            <button role="tab" type="button" class="bs-tab" data-install="agent" aria-selected="false">Agent</button>
-            <button role="tab" type="button" class="bs-tab" data-install="smoke" aria-selected="false">Smoke</button>
+            <button role="tab" type="button" class="bs-tab" data-install="cli" aria-selected="true">CLI</button>
+            <button role="tab" type="button" class="bs-tab" data-install="dep" aria-selected="false">Library</button>
           </div>
           <div class="bs-command-box">
-            <pre id="install-cmd" class="bs-command-pre">blood pkg add github:PauloFranco/hemodoc@v0.3.1 --caps Fs,Process</pre>
+            <pre id="install-cmd" class="bs-command-pre">blood build hemodoc_cli.main --release</pre>
             <button type="button" class="bs-copy-btn" data-copy-target="install-cmd">Copy</button>
           </div>
         </div>
@@ -108,19 +104,19 @@
           <circle cx="84" cy="53" r="3" fill="#dc1f3a"/>
         </svg>
         <div class="bs-incision-plaque">
-          <h1 class="bs-incision-title">SAFE CRAWL.<span>CLEAN DATA.</span></h1>
+          <h1 class="bs-incision-title">SAFE DOWNLOADS.<span>CLEAN DATA.</span></h1>
         </div>
       </div>
 
-      <!-- Fragile Glue Scripts vs. Hemodoc Comparison Stage -->
-      <div class="bs-vs-stage" aria-label="Comparison between fragile shell glue scripts and hemodoc">
+      <!-- The Old Way vs. Hemodoc Comparison Stage -->
+      <div class="bs-vs-stage" aria-label="Comparison between fragile glue scripts and hemodoc">
         <div class="bs-legacy-stage">
           <div class="bs-stage-eyebrow">
-            <span>FRAGILE GLUE SCRIPTS · CURL -L + PDFTOTEXT + REGEX</span>
-            <span>EXPOSED</span>
+            <span>THE OLD WAY · GLUE SCRIPTS</span>
+            <span>FRAGILE</span>
           </div>
           <div class="bs-legacy-grid">
-            <svg class="bs-legacy-cast" viewBox="0 0 210 164" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tangled curl, pdftotext, and regex script sheets leaking redirects and mojibake">
+            <svg class="bs-legacy-cast" viewBox="0 0 210 164" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tangled curl, pdftotext, and script sheets causing unsafe redirects and broken accents">
               <ellipse cx="105" cy="144" rx="92" ry="6" fill="rgba(0,0,0,0.28)"/>
               <g class="bs-zzz" fill="#dc1f3a" font-family="IBM Plex Mono, monospace" font-weight="700">
                 <text x="16" y="30" font-size="10">302!</text>
@@ -128,7 +124,6 @@
               <g class="bs-zzz bs-zzz-2" fill="#9a938c" font-family="IBM Plex Mono, monospace" font-weight="700">
                 <text x="150" y="28" font-size="10">??[]</text>
               </g>
-              <!-- Blind curl -L box -->
               <g transform="translate(8,48)">
                 <rect x="2" y="0" width="52" height="72" rx="1" fill="#ebe6da" stroke="#dc1f3a" stroke-width="1.6"/>
                 <rect x="8" y="10" width="38" height="4" fill="#dc1f3a"/>
@@ -137,7 +132,6 @@
                 <path d="M16 45L40 45M34 40L40 45L34 50" stroke="#dc1f3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 <text x="28" y="64" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="8" font-weight="700" fill="#231f1f">curl -L</text>
               </g>
-              <!-- External pdftotext bin -->
               <g transform="translate(76,44)">
                 <path d="M2 0H42L52 10V76H2V0Z" fill="#f0ebe0" stroke="#2c2626" stroke-width="1.5"/>
                 <path d="M42 0V10H52" fill="#d6cfbf"/>
@@ -146,18 +140,17 @@
                 <path d="M14 48L24 58M24 48L14 58M32 48L42 58M42 48L32 58" stroke="#dc1f3a" stroke-width="1.9" stroke-linecap="round"/>
                 <text x="27" y="70" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="7.5" fill="#231f1f">pdftotext</text>
               </g>
-              <!-- Brittle regex script -->
               <g transform="translate(144,48)">
                 <rect x="2" y="0" width="54" height="72" rx="1" fill="#f4f1ea" stroke="#2c2626" stroke-width="1.5"/>
                 <rect x="10" y="12" width="36" height="3.2" fill="#231f1f"/>
                 <rect x="10" y="22" width="28" height="3.2" fill="#8b8378"/>
                 <rect x="10" y="32" width="38" height="3.2" fill="#dc1f3a"/>
                 <rect x="10" y="42" width="22" height="3.2" fill="#8b8378"/>
-                <text x="29" y="64" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="7.5" fill="#dc1f3a" font-weight="700">regex.py</text>
+                <text x="29" y="64" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="7.5" fill="#dc1f3a" font-weight="700">fix.py</text>
               </g>
               <g font-family="IBM Plex Mono, monospace" font-size="8.5" text-anchor="middle">
-                <text x="36" y="158" fill="#dc1f3a" font-weight="700">blind hop</text>
-                <text x="103" y="158" fill="#9a938c">extra bin</text>
+                <text x="36" y="158" fill="#dc1f3a" font-weight="700">unsafe hop</text>
+                <text x="103" y="158" fill="#9a938c">extra tool</text>
                 <text x="172" y="158" fill="#817a73">fragile</text>
               </g>
             </svg>
@@ -169,16 +162,16 @@
               </div>
               <div class="bs-term-metrics">
                 <span>REDIRECT 302</span>
-                <span class="is-hot">NO SSRF CHECK</span>
+                <span class="is-hot">NO CHECK</span>
               </div>
               <div class="bs-term-progress"><span></span></div>
               <div class="bs-term-lines">
                 <span>$ curl -sL "$URL" -o doc.pdf</span>
-                <span class="is-err">warn: 302 -&gt; http://169.254.169.254/</span>
+                <span class="is-err">warn: 302 -&gt; internal address</span>
                 <span>$ pdftotext doc.pdf - | python3 fix.py</span>
                 <span>out: Quest??o 01<span class="bs-tofu"><i></i><i></i><i></i></span> page merged</span>
               </div>
-              <div class="bs-term-stall">LEAKING REDIRECTS · EXTERNAL BIN · MOJIBAKE</div>
+              <div class="bs-term-stall">UNSAFE REDIRECTS · EXTRA TOOLS · BROKEN ACCENTS</div>
             </div>
           </div>
         </div>
@@ -188,39 +181,34 @@
           <span class="bs-slash bs-slash-2" aria-hidden="true"></span>
           <span class="bs-slash bs-slash-3" aria-hidden="true"></span>
           <div class="bs-stage-eyebrow bs-stage-eyebrow--red">
-            <span>HEMODOC 0.3.1 · PURE BLOOD 0.0.25</span>
-            <span>FAIL-CLOSED</span>
+            <span>HEMODOC · ONE TOOL</span>
+            <span>READY TO RUN</span>
           </div>
 
-          <span class="bs-float-chip bs-fc-1" aria-hidden="true">302 -&gt; Private IP Blocked</span>
-          <span class="bs-float-chip bs-float-chip--red bs-fc-2" aria-hidden="true">bloodletting@v0.1.1 · caps: []</span>
-          <span class="bs-float-chip bs-fc-3" aria-hidden="true"># Clean Markdown + JSON</span>
-          <span class="bs-float-chip bs-float-chip--red bs-fc-4" aria-hidden="true">UTF-8 · Page Breaks (\n\f\n)</span>
+          <span class="bs-float-chip bs-fc-1" aria-hidden="true">Safe Redirect Checks</span>
+          <span class="bs-float-chip bs-float-chip--red bs-fc-2" aria-hidden="true">Built-In PDF Reader</span>
+          <span class="bs-float-chip bs-fc-3" aria-hidden="true">Clean Markdown &amp; JSON</span>
+          <span class="bs-float-chip bs-float-chip--red bs-fc-4" aria-hidden="true">Accents Preserved</span>
 
           <div class="bs-velocity-center">
             <div class="bs-velocity-box">
-              <div class="bs-velocity-tag">one pipeline</div>
-              <div class="bs-velocity-num">5 STAGES</div>
+              <div class="bs-velocity-tag">one tool</div>
+              <div class="bs-velocity-num">5 STEPS</div>
               <div class="bs-velocity-unit">fetch · crawl · extract · parse · export</div>
             </div>
 
             <div class="bs-mascot-wrap">
-              <svg class="bs-mascot-svg" viewBox="0 0 116 124" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Geometric Hemodoc crimson dissection emblem: verified archival document sheet sliced by an optical beam">
+              <svg class="bs-mascot-svg" viewBox="0 0 116 124" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Geometric Hemodoc document emblem sliced by a crimson beam">
                 <ellipse cx="58" cy="114" rx="38" ry="6" fill="rgba(220,31,58,0.28)"/>
-                <!-- Back archival sheet -->
                 <rect x="28" y="18" width="66" height="84" rx="2" fill="#231f1f" stroke="#5c2028" stroke-width="1.5"/>
-                <!-- Front archival sheet -->
                 <path d="M22 12H70L86 28V96H22V12Z" fill="#f4f1ea" stroke="#231f1f" stroke-width="2"/>
                 <path d="M70 12V28H86" fill="#d6cfbf"/>
-                <!-- Top text bars -->
                 <rect x="32" y="26" width="28" height="4.5" fill="#231f1f"/>
                 <rect x="32" y="36" width="44" height="3.5" fill="#777067"/>
                 <rect x="32" y="45" width="38" height="3.5" fill="#777067"/>
-                <!-- Crimson optical gate beam -->
                 <line x1="8" y1="58" x2="108" y2="58" stroke="#dc1f3a" stroke-width="5"/>
                 <circle cx="12" cy="58" r="4" fill="#ff4254"/>
                 <circle cx="104" cy="58" r="4" fill="#ff4254"/>
-                <!-- Clean structured JSON/MD output bars below beam -->
                 <rect x="32" y="69" width="16" height="4" fill="#dc1f3a"/>
                 <rect x="52" y="69" width="24" height="4" fill="#231f1f"/>
                 <rect x="32" y="79" width="44" height="3.5" fill="#231f1f"/>
@@ -230,8 +218,8 @@
           </div>
 
           <div class="bs-stage-eyebrow">
-            <span>per-hop ssrf · no curl -L</span>
-            <span>0 PDF binaries · VM + native</span>
+            <span>safe public downloads</span>
+            <span>no Python or Poppler needed</span>
           </div>
         </div>
       </div>
@@ -239,65 +227,65 @@
 
     <section id="why" class="bs-band">
       <aside class="bs-rail">
-        <span class="bs-rail-idx">01 // AT A GLANCE</span>
-        <h2>One safe pipeline</h2>
-        <p>Fetch public pages without redirect leaks, extract real PDFs without external binaries, and export clean Markdown or JSON from one testable Blood codebase.</p>
+        <span class="bs-rail-idx">01 // OVERVIEW</span>
+        <h2>What Hemodoc does</h2>
+        <p>Download public web pages and PDFs, read digital documents without installing extra tools, and export clean Markdown or JSON from one straightforward command-line utility.</p>
         <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/quickstart.md" class="bs-rail-link">Quickstart guide →</a>
       </aside>
       <div class="bs-body">
         <div class="bs-kpi-strip" aria-label="Core hemodoc capabilities">
           <div class="bs-kpi-cell">
-            <span class="bs-kpi-val bs-kpi-val--red">5 stages</span>
-            <span class="bs-kpi-label">End-to-end flow</span>
+            <span class="bs-kpi-val bs-kpi-val--red">5 steps</span>
+            <span class="bs-kpi-label">Fetch to export</span>
           </div>
           <div class="bs-kpi-cell">
-            <span class="bs-kpi-val">Per-hop SSRF</span>
-            <span class="bs-kpi-label">Every 30x checked</span>
+            <span class="bs-kpi-val">Safe by default</span>
+            <span class="bs-kpi-label">Blocks private IPs</span>
           </div>
           <div class="bs-kpi-cell">
-            <span class="bs-kpi-val bs-kpi-val--red">0 PDF bins</span>
-            <span class="bs-kpi-label">bloodletting@v0.1.1</span>
+            <span class="bs-kpi-val bs-kpi-val--red">Built-in PDF reader</span>
+            <span class="bs-kpi-label">No Poppler or Python</span>
           </div>
           <div class="bs-kpi-cell">
-            <span class="bs-kpi-val">6 CLI tools</span>
-            <span class="bs-kpi-label">Single native binary</span>
+            <span class="bs-kpi-val">6 commands</span>
+            <span class="bs-kpi-label">One CLI tool</span>
           </div>
           <div class="bs-kpi-cell">
-            <span class="bs-kpi-val">VM + Native</span>
-            <span class="bs-kpi-label">Parity tested</span>
+            <span class="bs-kpi-val">MD &amp; JSON</span>
+            <span class="bs-kpi-label">Clean structured output</span>
           </div>
         </div>
 
         <article class="bs-promo-card">
           <div class="bs-promo-head">
-            <span class="bs-promo-title-wrap"><span class="bs-promo-idx">01/03</span><span>Built for real documents</span></span>
+            <span class="bs-promo-title-wrap"><span class="bs-promo-idx">01/02</span><span>Built for real documents</span></span>
             <span class="bs-promo-mark">HEMODOC 0.3.1</span>
           </div>
           <div class="bs-promo-body">
             <div class="bs-realworld-grid">
               <div class="bs-rw-card">
                 <span class="bs-rw-idx">01</span>
-                <span class="bs-rw-title">Polite Crawling</span>
-                <p class="bs-rw-desc">Honors RFC 9309 <code>robots.txt</code>, enforces depth, page, host, and prefix caps, and discovers PDF links cleanly.</p>
-                <span class="bs-rw-meta">Bounded BFS · honest User-Agent · optional download</span>
+                <span class="bs-rw-title">Polite Site Crawling</span>
+                <p class="bs-rw-desc">Follows links on public sites, respects <code>robots.txt</code>, stays inside the depth and folder limits you set, and finds PDFs automatically.</p>
+                <span class="bs-rw-meta">Depth, page &amp; folder limits · optional auto-download</span>
               </div>
               <div class="bs-rw-card">
                 <span class="bs-rw-idx">02</span>
-                <span class="bs-rw-title">Pure-Blood PDFs</span>
-                <p class="bs-rw-desc"><code>PdfExtractor.Native</code> and <code>extract_pdf_bytes</code> decode real PDFs via <code>bloodletting@v0.1.1</code> with zero <code>U+FFFD</code> mojibake and clean <code>\n\f\n</code> page breaks.</p>
-                <span class="bs-rw-meta">caps: [] engine · zero external PDF binaries</span>
+                <span class="bs-rw-title">Built-In PDF Reading</span>
+                <p class="bs-rw-desc">Extracts clean text and page breaks from digital PDFs via <code>bloodletting</code> with accents preserved and zero external PDF tools to install.</p>
+                <span class="bs-rw-meta">Accents preserved · page breaks kept intact</span>
               </div>
               <div class="bs-rw-card">
                 <span class="bs-rw-idx">03</span>
-                <span class="bs-rw-title">Structured Assessments</span>
-                <p class="bs-rw-desc">Parses English and Portuguese C/E true/false and 5-option multiple-choice booklets with automatic answer-key layout detection.</p>
-                <span class="bs-rw-meta">KeyLayout.Auto · EN &amp; PT presets · JSON / JSONL / MD</span>
+                <span class="bs-rw-title">Exam &amp; Booklet Parsing</span>
+                <p class="bs-rw-desc">Turns structured true/false and multiple-choice booklets (English &amp; Portuguese) plus answer keys into clean JSON, JSONL, or Markdown.</p>
+                <span class="bs-rw-meta">Auto answer-key matching · EN &amp; PT support</span>
               </div>
               <div class="bs-rw-card">
                 <span class="bs-rw-idx">04</span>
-                <span class="bs-rw-title">Swappable Effects</span>
-                <p class="bs-rw-desc">Core functions declare what they <code>need</code>. Swap live <code>curl</code> and disk I/O for in-memory mocks in one <code>provide { ... }</code> block.</p>
-                <span class="bs-rw-meta">Hermetic tests · VM &amp; native parity</span>
+                <span class="bs-rw-title">Single Files or Batch Runs</span>
+                <p class="bs-rw-desc">Run one command on a single file or URL, or pass a JSON job list to fetch, extract, and parse dozens of documents in one run.</p>
+                <span class="bs-rw-meta">One-off commands · repeatable JSON job lists</span>
               </div>
             </div>
 
@@ -331,7 +319,7 @@
                   </svg>
                   <div>
                     <div class="bs-eco-name">bloodletting</div>
-                    <div class="bs-eco-sub">PDF Engine · v0.1.1 ↗</div>
+                    <div class="bs-eco-sub">PDF Reader · 0.1.1 ↗</div>
                   </div>
                 </a>
               </div>
@@ -343,162 +331,102 @@
 
     <section id="pipeline" class="bs-band">
       <aside class="bs-rail">
-        <span class="bs-rail-idx">02 // PIPELINE</span>
-        <h2>Five clean stages</h2>
-        <p>Plain Blood structs move downstream from network fetch to clean Markdown and JSON. Batch runs reuse the exact same stages via <code>hemodoc.pipeline</code>.</p>
+        <span class="bs-rail-idx">02 // HOW IT WORKS</span>
+        <h2>Five simple steps</h2>
+        <p>Use one step at a time or run them all together in a single batch job. Click any step to see what it does and an example command.</p>
         <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/architecture.md" class="bs-rail-link">Architecture guide →</a>
       </aside>
       <div class="bs-body">
-        <div class="bs-stage-strip" role="tablist" aria-label="Pipeline stages" id="stage-tabs">
+        <div class="bs-stage-strip" role="tablist" aria-label="Pipeline steps" id="stage-tabs">
           <button role="tab" type="button" class="bs-stage-pill" data-stage="fetch" aria-selected="true">
             <span class="bs-stage-top"><span class="bs-stage-dot"></span>01</span>
             <span class="bs-stage-name">FETCH</span>
-            <span class="bs-stage-sub">hemodoc.fetch</span>
+            <span class="bs-stage-sub">Download</span>
           </button>
           <button role="tab" type="button" class="bs-stage-pill" data-stage="crawl" aria-selected="false">
             <span class="bs-stage-top"><span class="bs-stage-dot"></span>02</span>
             <span class="bs-stage-name">CRAWL</span>
-            <span class="bs-stage-sub">hemodoc.crawl</span>
+            <span class="bs-stage-sub">Discover</span>
           </button>
           <button role="tab" type="button" class="bs-stage-pill" data-stage="extract" aria-selected="false">
             <span class="bs-stage-top"><span class="bs-stage-dot"></span>03</span>
             <span class="bs-stage-name">EXTRACT</span>
-            <span class="bs-stage-sub">pdf / doc</span>
+            <span class="bs-stage-sub">Read PDFs</span>
           </button>
           <button role="tab" type="button" class="bs-stage-pill" data-stage="parse" aria-selected="false">
             <span class="bs-stage-top"><span class="bs-stage-dot"></span>04</span>
             <span class="bs-stage-name">PARSE</span>
-            <span class="bs-stage-sub">structured.*</span>
+            <span class="bs-stage-sub">Structure</span>
           </button>
           <button role="tab" type="button" class="bs-stage-pill" data-stage="export" aria-selected="false">
             <span class="bs-stage-top"><span class="bs-stage-dot"></span>05</span>
             <span class="bs-stage-name">EXPORT</span>
-            <span class="bs-stage-sub">hemodoc.export</span>
+            <span class="bs-stage-sub">Save</span>
           </button>
         </div>
         <div class="bs-stage-detail-card" id="stage-detail" aria-live="polite"></div>
-        <figure class="bs-plate">
-          <img src="./assets/architecture.svg" alt="hemodoc pipeline and service effect schematic" class="bs-plate-img">
-          <figcaption class="bs-plate-caption">
-            <span>Plate 01 // Pipeline &amp; Service Effects</span>
-            <span>hemodoc 0.3.1</span>
-          </figcaption>
-        </figure>
       </div>
     </section>
 
     <section id="security" class="bs-band">
       <aside class="bs-rail">
         <span class="bs-rail-idx">03 // SAFETY</span>
-        <h2>Fail-closed SSRF</h2>
-        <p>Every initial URL and every 30x <code>Location</code> hop runs <code>validate_url</code> before the next GET. System <code>curl</code> runs strictly without <code>-L</code>.</p>
-        <p>This box runs a client-side mirror of <code>src/fetch.blood</code> (zero network fetches). Live server-backed validator: <a href="https://hemodoc.cloud.run/#security"><code>hemodoc.cloud.run/#security</code></a>.</p>
-        <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/security.md" class="bs-rail-link">Security model →</a>
+        <h2>Safe public downloads</h2>
+        <p>Every link and redirect is checked automatically before downloading, so Hemodoc stays on the public web and never wanders onto private networks.</p>
+        <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/security.md" class="bs-rail-link">Security details →</a>
       </aside>
       <div class="bs-body">
         <article class="bs-promo-card">
           <div class="bs-promo-head">
-            <span class="bs-promo-title-wrap"><span class="bs-promo-idx">02/03</span><span>Safe for public crawls</span></span>
-            <span class="bs-promo-mark">PER-HOP SSRF</span>
+            <span class="bs-promo-title-wrap"><span class="bs-promo-idx">02/02</span><span>Built-in download safety</span></span>
+            <span class="bs-promo-mark">SAFE BY DEFAULT</span>
           </div>
           <div class="bs-promo-body">
-            <h3 class="bs-risk-headline">EVERY HOP CHECKED. <span>ZERO BLIND FETCHES.</span></h3>
+            <h3 class="bs-risk-headline">SAFE PUBLIC DOWNLOADS. <span>NO SURPRISES.</span></h3>
             <div class="bs-risk-flow">
               <div class="bs-flow-node">
-                <span class="bs-flow-title">Public URL / 30x Hop</span>
-                <span class="bs-flow-sub">initial GET or Location</span>
+                <span class="bs-flow-title">Public Link</span>
+                <span class="bs-flow-sub">starting URL or redirect</span>
               </div>
               <span class="bs-flow-arrow" aria-hidden="true">→</span>
               <div class="bs-flow-node bs-flow-node--core">
-                <span class="bs-flow-title">hemodoc.fetch</span>
-                <span class="bs-flow-pill">validate_url · per hop</span>
+                <span class="bs-flow-title">Safety Check</span>
+                <span class="bs-flow-pill">verified on every hop</span>
               </div>
               <span class="bs-flow-arrow" aria-hidden="true">→</span>
               <div class="bs-flow-node">
-                <span class="bs-flow-title">Verified Bytes</span>
-                <span class="bs-flow-sub">&lt;= 32 MiB · %PDF- check</span>
+                <span class="bs-flow-title">Clean File</span>
+                <span class="bs-flow-sub">size &amp; PDF checked</span>
               </div>
             </div>
             <div class="bs-deny-grid">
               <div class="bs-deny-card">
-                <span class="bs-deny-title">✕ No Private IPs / IMDS</span>
-                <span class="bs-deny-desc">Blocks loopback, RFC 1918, CGNAT, AWS &amp; Alibaba IMDS</span>
+                <span class="bs-deny-title">Blocks private networks</span>
+                <span class="bs-deny-desc">Refuses localhost, internal network IPs, and cloud metadata servers automatically.</span>
               </div>
               <div class="bs-deny-card">
-                <span class="bs-deny-title">✕ No Blind curl -L</span>
-                <span class="bs-deny-desc">Every 30x redirect is re-validated before the next GET</span>
+                <span class="bs-deny-title">Checks every redirect</span>
+                <span class="bs-deny-desc">Verifies each redirect destination before following it, so a public link cannot bounce to a private address.</span>
               </div>
               <div class="bs-deny-card">
-                <span class="bs-deny-title">✕ No Credentials / file://</span>
-                <span class="bs-deny-desc">Rejects embedded userinfo, non-HTTP schemes, and .local</span>
+                <span class="bs-deny-title">Strict URL &amp; size limits</span>
+                <span class="bs-deny-desc">Allows only <code>http</code> and <code>https</code>, rejects URLs with embedded passwords, caps downloads at 32 MB, and checks PDF headers.</span>
               </div>
             </div>
           </div>
-          <div class="bs-promo-foot">Client-side pure-JS mirror of <code>src/fetch.blood</code> (zero network requests). Try the live server-backed Blood validator at <a href="https://hemodoc.cloud.run/#security">hemodoc.cloud.run/#security</a>.</div>
         </article>
-
-        <div class="bs-presets" id="ssrf-presets" aria-label="Preset test URLs">
-          <button type="button" class="bs-preset-btn" data-url="https://example.org/docs/report-2026.pdf" aria-pressed="true">Public PDF</button>
-          <button type="button" class="bs-preset-btn" data-url="http://127.0.0.1/admin" aria-pressed="false">Loopback IPv4</button>
-          <button type="button" class="bs-preset-btn" data-url="http://169.254.169.254/latest/meta-data/" aria-pressed="false">Cloud IMDS</button>
-          <button type="button" class="bs-preset-btn" data-url="http://[::ffff:7f00:1]/" aria-pressed="false">IPv4-mapped IPv6</button>
-          <button type="button" class="bs-preset-btn" data-url="http://100.100.100.200/latest/" aria-pressed="false">Alibaba IMDS</button>
-          <button type="button" class="bs-preset-btn" data-url="https://user:pass@example.org/doc.pdf" aria-pressed="false">Credentials</button>
-          <button type="button" class="bs-preset-btn" data-url="file:///etc/passwd" aria-pressed="false">File Scheme</button>
-          <button type="button" class="bs-preset-btn" data-url="http://app.local/secret.pdf" aria-pressed="false">Localhost TLD</button>
-        </div>
-        <div class="bs-ssrf-bar">
-          <label for="ssrf-input" class="bs-sr-only">URL to validate</label>
-          <input id="ssrf-input" type="text" class="bs-input" spellcheck="false" value="https://example.org/docs/report-2026.pdf" placeholder="Enter URL to check against hemodoc.fetch.validate_url">
-        </div>
-        <div id="ssrf-verdict" class="bs-verdict-box" data-verdict="allowed" aria-live="polite"></div>
-
-        <details class="bs-details">
-          <summary>Inspect full CIDR &amp; IPv6 blocklist</summary>
-          <div class="bs-details-body">
-            <div class="bs-table-wrap">
-              <table class="bs-table">
-                <thead>
-                  <tr><th>Vector</th><th>Rule in <code>src/fetch.blood</code></th></tr>
-                </thead>
-                <tbody>
-                  <tr><td>Non-HTTP schemes</td><td>Only <code>http</code> and <code>https</code> allowed; <code>curl --proto =https,http</code></td></tr>
-                  <tr><td>Embedded credentials</td><td>Any non-empty <code>userinfo</code> rejected</td></tr>
-                  <tr><td>Local hosts</td><td>Empty host, <code>localhost</code>, <code>*.localhost</code>, <code>*.local</code></td></tr>
-                  <tr><td>IPv4 ranges</td><td><code>0/8</code>, <code>127/8</code>, <code>10/8</code>, <code>172.16/12</code>, <code>192.168/16</code>, <code>169.254/16</code>, <code>100.64/10</code>, <code>100.100.100.200</code>, <code>&gt;= 224.0.0.0</code></td></tr>
-                  <tr><td>IPv6 &amp; mapped</td><td><code>::</code>, <code>::1</code>, <code>fe80::/10</code>, <code>fc00::/7</code>, <code>ff00::/8</code>, dotted &amp; hex <code>::ffff:*</code></td></tr>
-                  <tr><td>Limits &amp; robots</td><td><code>max_redirects = 10</code>, <code>max_body_bytes = 32 MiB</code>, RFC 9309 subset</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </details>
       </div>
     </section>
 
     <section id="cli" class="bs-band">
       <aside class="bs-rail">
-        <span class="bs-rail-idx">04 // CLI &amp; BATCH</span>
-        <h2>Six subcommands</h2>
-        <p>Built from <code>hemodoc_cli.main</code>. Every command returns explicit exit codes, writes atomically to <code>--out</code>, and runs single files or JSON batch manifests.</p>
+        <span class="bs-rail-idx">04 // CLI</span>
+        <h2>Six everyday commands</h2>
+        <p>Pick a command to see its syntax, common flags, and a copyable example. Run one file directly or process a batch list in JSON.</p>
         <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/cli.md" class="bs-rail-link">Full CLI manual →</a>
       </aside>
       <div class="bs-body">
-        <div class="bs-exit-strip">
-          <div class="bs-exit-item" data-code="0">
-            <span class="bs-exit-code">0</span>
-            <span>Success / output written</span>
-          </div>
-          <div class="bs-exit-item" data-code="1">
-            <span class="bs-exit-code">1</span>
-            <span>Runtime error (fetch, extract, parse, I/O)</span>
-          </div>
-          <div class="bs-exit-item" data-code="2">
-            <span class="bs-exit-code">2</span>
-            <span>Usage error (bad flag or choice)</span>
-          </div>
-        </div>
-        <div class="bs-tabs" role="tablist" aria-label="CLI subcommands" id="cli-tabs">
+        <div class="bs-tabs" role="tablist" aria-label="CLI commands" id="cli-tabs">
           <button role="tab" type="button" class="bs-tab" data-cli="inspect" aria-selected="true">inspect</button>
           <button role="tab" type="button" class="bs-tab" data-cli="extract" aria-selected="false">extract</button>
           <button role="tab" type="button" class="bs-tab" data-cli="fetch" aria-selected="false">fetch</button>
@@ -509,7 +437,7 @@
         <div id="cli-panel" class="bs-cli-panel" aria-live="polite"></div>
 
         <details class="bs-details" id="manifest">
-          <summary>Sample batch manifest (manifest.schema.json)</summary>
+          <summary>Sample batch job file (JSON)</summary>
           <div class="bs-details-body">
             <div class="bs-code-panel">
               <div class="bs-code-head">
@@ -539,74 +467,45 @@
       </div>
     </section>
 
-    <section id="library" class="bs-band bs-band--last">
+    <section id="limits" class="bs-band bs-band--last">
       <aside class="bs-rail">
-        <span class="bs-rail-idx">05 // LIBRARY &amp; LIMITS</span>
-        <h2>Typed effects &amp; scope</h2>
-        <p>Wire live <code>curl</code> and <code>PdfExtractor.Native</code> in production, or swap in mocks with <code>provide { ... }</code> for zero-I/O VM tests. Fourteen pure-Blood modules with explicit pre-alpha boundaries.</p>
-        <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/library.md" class="bs-rail-link">Full API index →</a>
-        <a href="https://github.com/PauloFranco/hemodoc/blob/main/CHANGELOG.md" class="bs-rail-link">Changelog (0.3.1) →</a>
+        <span class="bs-rail-idx">05 // GOOD TO KNOW</span>
+        <h2>Limits &amp; docs</h2>
+        <p>Clear boundaries up front so you know what Hemodoc handles out of the box and where to read deeper.</p>
+        <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/library.md" class="bs-rail-link">Library API docs →</a>
+        <a href="https://github.com/PauloFranco/hemodoc/blob/main/CHANGELOG.md" class="bs-rail-link">Changelog →</a>
       </aside>
       <div class="bs-body">
-        <div class="bs-tabs" role="tablist" aria-label="Execution modes" id="effect-tabs">
-          <button role="tab" type="button" class="bs-tab" data-mode="live" aria-selected="true">Live</button>
-          <button role="tab" type="button" class="bs-tab" data-mode="offline" aria-selected="false">Offline</button>
-          <button role="tab" type="button" class="bs-tab" data-mode="test" aria-selected="false">Hermetic Test</button>
-        </div>
-        <div class="bs-effects-grid">
-          <div class="bs-effects-col">
-            <div class="bs-code-panel">
-              <div class="bs-code-head">
-                <span id="effect-filename">mode: live_production.blood</span>
-                <span id="effect-caps-badge" class="bs-mark-muted">Fs + Process</span>
-              </div>
-              <pre id="effect-code"></pre>
-            </div>
-            <div class="bs-cap-list" id="effect-cap-list" aria-live="polite"></div>
-          </div>
-          <figure class="bs-dither-card">
-            <img src="./assets/dither-mark.png" alt="Bayer-dithered archival document sheet bisected by a crimson optical extraction beam">
-            <figcaption class="bs-dither-cap">
-              <span>DISSECT.DITHER</span>
-              <span>BAYER 4×4</span>
-            </figcaption>
-          </figure>
-        </div>
-
-        <div id="modules" class="bs-modules-block">
-          <div class="bs-filter-row">
-            <label for="module-search" class="bs-sr-only">Filter 14 core modules</label>
-            <input id="module-search" type="search" class="bs-input" placeholder="Filter 14 modules (e.g. ssrf, pdf, crawl, JsonObj, DownloadOptions)...">
-            <span id="module-count" class="bs-mark-muted">14 / 14</span>
-          </div>
-          <div class="bs-module-grid" id="module-grid"></div>
-        </div>
-
         <dl class="bs-props-grid">
           <div>
-            <dt>Pre-alpha TLS via curl</dt>
-            <dd>Blood's own TLS/crypto stack is pre-alpha and unaudited. Live downloads run through system <code>curl</code> (without <code>-L</code>) via <code>HttpTransport.CurlCli</code>.</dd>
+            <dt>Digital PDFs only (no OCR)</dt>
+            <dd>Works on text-based PDFs. Scanned image-only PDFs need an OCR pass first.</dd>
           </div>
           <div>
-            <dt>Encrypted PDFs</dt>
-            <dd><code>inspect_pdf_bytes</code> detects <code>/Encrypt</code> and reports encryption metadata cleanly; text extraction fails without attempting decryption.</dd>
+            <dt>Unencrypted PDFs</dt>
+            <dd>Detects password-protected PDFs and reports them cleanly without trying to unlock them.</dd>
           </div>
           <div>
-            <dt>Scanned / image-only PDFs</dt>
-            <dd>Neither <code>hemodoc</code> nor <code>bloodletting@v0.1.1</code> performs OCR. Image-only scans require an external OCR pass before extraction.</dd>
+            <dt>Public web only</dt>
+            <dd>Designed for public pages and documents; does not bypass logins or access private networks.</dd>
           </div>
           <div>
-            <dt>GitHub Pages &amp; Cloud Run</dt>
-            <dd>This page is the static GitHub Pages mirror at <a href="https://paulofranco.github.io/hemodoc/">paulofranco.github.io/hemodoc</a>. Visit <a href="https://hemodoc.cloud.run">hemodoc.cloud.run</a> for the native Blood site and live <code>/api/ssrf-check</code>, or read <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/README.md"><code>docs/README.md</code></a> and <a href="./llms.txt"><code>llms.txt</code></a>.</dd>
+            <dt>Full documentation</dt>
+            <dd>
+              <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/quickstart.md">Quickstart</a> ·
+              <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/cli.md">CLI Manual</a> ·
+              <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/library.md">Library API</a> ·
+              <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/security.md">Security Model</a> ·
+              <a href="https://github.com/PauloFranco/hemodoc/blob/main/CHANGELOG.md">Changelog</a>
+            </dd>
           </div>
         </dl>
       </div>
     </section>
 
     <section class="bs-outro" aria-label="hemodoc closing card">
-      <svg class="bs-outro-stage" viewBox="0 0 360 144" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Clean Markdown and JSON output sheets emerging from the crimson Hemodoc optical extraction beam">
+      <svg class="bs-outro-stage" viewBox="0 0 360 144" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Clean Markdown and JSON output sheets emerging from the crimson Hemodoc beam">
         <ellipse cx="180" cy="130" rx="142" ry="8" fill="rgba(220,31,58,0.22)"/>
-        <!-- Stacked clean output sheets -->
         <g transform="translate(52,36)">
           <rect x="6" y="14" width="118" height="72" rx="1" fill="#c7bfb0"/>
           <rect x="3" y="7" width="118" height="72" rx="1" fill="#dfd8ca"/>
@@ -618,10 +517,8 @@
           <rect x="10" y="43" width="60" height="2.8" fill="#8b8378"/>
           <text x="108" y="62" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="7.5" font-weight="700" fill="#dc1f3a" letter-spacing="0.06em">MD · JSON</text>
         </g>
-        <!-- Connecting crimson beam -->
         <line x1="178" y1="74" x2="218" y2="74" stroke="#dc1f3a" stroke-width="3"/>
         <polygon points="216,69 226,74 216,79" fill="#dc1f3a"/>
-        <!-- Hemodoc emblem folio -->
         <g transform="translate(234,26)">
           <path d="M4 0H52L66 14V86H4V0Z" fill="#f4f1ea" stroke="#231f1f" stroke-width="1.8"/>
           <path d="M52 0V14H66" fill="#d6cfbf"/>
@@ -634,20 +531,18 @@
         </g>
       </svg>
       <a href="https://github.com/PauloFranco/hemodoc" class="bs-outro-badge">github.com/PauloFranco/hemodoc</a>
-      <p class="bs-outro-colophon">HEMODOC 0.3.1 · PURE BLOOD 0.0.25 · MIT</p>
+      <p class="bs-outro-colophon">HEMODOC 0.3.1 · MIT</p>
     </section>
   </main>
 
   <footer class="bs-footer">
-    <span>hemodoc 0.3.1 · MIT licensed · Built in Blood 0.0.25</span>
+    <span>hemodoc 0.3.1 · MIT licensed</span>
     <div class="bs-footer-links">
       <a href="#why">Overview</a>
       <a href="https://github.com/PauloFranco/hemodoc/blob/main/docs/README.md">Docs</a>
       <a href="https://github.com/PauloFranco/hemodoc/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="./llms.txt">llms.txt</a>
       <a href="https://bloodletting.cloud.run">bloodletting</a>
       <a href="https://github.com/PauloFranco/hemodoc">GitHub</a>
-      <a href="https://hemodoc.cloud.run">hemodoc.cloud.run</a>
     </div>
   </footer>
 

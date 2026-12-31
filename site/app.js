@@ -70,10 +70,8 @@
   }
 
   const INSTALL_SNIPPETS = {
-    dep: 'blood pkg add github:PauloFranco/hemodoc@v0.3.1 --caps Fs,Process',
     cli: 'blood build hemodoc_cli.main --release',
-    agent: 'Set up hemodoc v0.3.1 from https://github.com/PauloFranco/hemodoc and read skills/hemodoc/SKILL.md.',
-    smoke: 'hemodoc run --manifest fixtures/sample-manifest.json --inbox-dir fixtures \\\n    --out-dir /tmp/hemodoc-out --from-text --offline --format json'
+    dep: 'blood pkg add github:PauloFranco/hemodoc@v0.3.1 --caps Fs,Process'
   };
   const installCmd = document.getElementById('install-cmd');
   document.querySelectorAll('#install-tabs .bs-tab').forEach((tab) => {
@@ -87,105 +85,36 @@
     });
   });
 
-  const EFFECT_MODES = {
-    live: {
-      file: 'mode: live_production.blood',
-      badge: 'Fs + Process',
-      code:
-'<span class="tk-k">provide</span> <span class="tk-p">{</span>\n    hemodoc.fetch.HttpTransport.CurlCli<span class="tk-p">,</span>\n    hemodoc.pdf.PdfExtractor.Native<span class="tk-p">,</span>\n    hemodoc.structured.classifier.ItemClassifier.KeywordRules(rules<span class="tk-p">,</span> <span class="tk-s">"General"</span>)\n<span class="tk-p">}</span> <span class="tk-p">{</span>\n    <span class="tk-k">let</span> doc = hemodoc.doc.extract_document(<span class="tk-s">"report.pdf"</span><span class="tk-p">,</span> rules_noise)?\n    <span class="tk-k">let</span> md = hemodoc.export.encode_document_markdown(doc)\n<span class="tk-p">}</span>',
-      caps: [
-        ['std.sys.Fs', 'GRANTED', 'active'],
-        ['std.sys.Process', 'GRANTED (curl only)', 'active'],
-        ['Public Network (TLS 1.2/1.3)', 'ALLOWED · NO -L', 'active'],
-        ['Deterministic Replay', 'EXTERNAL I/O', 'denied']
-      ]
-    },
-    offline: {
-      file: 'mode: offline_replay.blood',
-      badge: 'Fs Only · Offline',
-      code:
-'<span class="tk-k">provide</span> <span class="tk-p">{</span>\n    hemodoc.fetch.HttpTransport.Unavailable<span class="tk-p">,</span>\n    hemodoc.pdf.PdfExtractor.PlainText<span class="tk-p">,</span>\n    hemodoc.structured.classifier.ItemClassifier.Noop\n<span class="tk-p">}</span> <span class="tk-p">{</span>\n    <span class="tk-k">let</span> out = hemodoc.pipeline.run_job(job<span class="tk-p">,</span> <span class="tk-s">"fixtures"</span><span class="tk-p">,</span> .PlainText)?\n<span class="tk-p">}</span>',
-      caps: [
-        ['std.sys.Fs', 'GRANTED (local inbox)', 'active'],
-        ['std.sys.Process', 'NOT NEEDED', 'denied'],
-        ['Public Network', 'BLOCKED (Unavailable)', 'denied'],
-        ['Deterministic Replay', 'LOCAL FIXTURES', 'active']
-      ]
-    },
-    test: {
-      file: 'mode: hermetic_vm_test.blood',
-      badge: 'Zero I/O · VM Safe',
-      code:
-'<span class="tk-k">provide</span> <span class="tk-p">{</span>\n    hemodoc.fetch.HttpTransport.Mock(routes)<span class="tk-p">,</span>\n    hemodoc.pdf.PdfExtractor.Stub(<span class="tk-s">"# Title\\nPage 1\\fPage 2"</span>)<span class="tk-p">,</span>\n    hemodoc.structured.classifier.ItemClassifier.KeywordRules(rules<span class="tk-p">,</span> <span class="tk-s">"General"</span>)\n<span class="tk-p">}</span> <span class="tk-p">{</span>\n    <span class="tk-k">let</span> res = hemodoc.crawl.crawl(<span class="tk-s">"https://example.com/"</span><span class="tk-p">,</span> cfg)?\n    <span class="tk-k">let</span> doc = hemodoc.doc.extract_document(<span class="tk-s">"virtual.pdf"</span><span class="tk-p">,</span> noise)?\n<span class="tk-p">}</span>',
-      caps: [
-        ['std.sys.Fs', 'BLOCKED (in-memory)', 'denied'],
-        ['std.sys.Process', 'BLOCKED (in-memory)', 'denied'],
-        ['Public Network', 'MOCK ROUTES ONLY', 'denied'],
-        ['Deterministic Replay', '100% HERMETIC', 'active']
-      ]
-    }
-  };
-
-  function renderEffectMode(modeKey) {
-    const m = EFFECT_MODES[modeKey];
-    if (!m) return;
-    const filename = document.getElementById('effect-filename');
-    const badge = document.getElementById('effect-caps-badge');
-    const code = document.getElementById('effect-code');
-    const list = document.getElementById('effect-cap-list');
-    if (!filename || !badge || !code || !list) return;
-    filename.textContent = m.file;
-    badge.textContent = m.badge;
-    code.innerHTML = m.code;
-    list.innerHTML = m.caps
-      .map((row) => '<div class="bs-cap-row" data-state="' + escapeHtml(row[2]) + '"><span class="bs-cap-name">' + escapeHtml(row[0]) + '</span><span class="bs-cap-val bs-cap-ok">' + escapeHtml(row[1]) + '</span></div>')
-      .join('');
-  }
-  renderEffectMode('live');
-
-  document.querySelectorAll('#effect-tabs .bs-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('#effect-tabs .bs-tab').forEach((t) => t.setAttribute('aria-selected', 'false'));
-      tab.setAttribute('aria-selected', 'true');
-      renderEffectMode(tab.getAttribute('data-mode'));
-    });
-  });
-
   const STAGES = {
     fetch: {
-      title: '01 FETCH — hemodoc.fetch',
-      sig: 'needs { HttpTransport } fails { FetchError }',
-      desc: 'Validates the starting URL and every 30x redirect hop against SSRF rules while capping redirects (10), body size (32 MiB), and optional %PDF- magic.',
-      code:
-'<span class="tk-k">let</span> cfg = hemodoc.fetch.default_fetch_config()\n<span class="tk-k">let</span> pdf_bytes = hemodoc.fetch.fetch_pdf_bytes(<span class="tk-s">"https://example.org/doc.pdf"</span><span class="tk-p">,</span> cfg)?'
+      title: '01 FETCH — Download',
+      sig: 'One safe request',
+      desc: 'Downloads a public page or PDF and checks every redirect before following it, with a 32 MB size limit.',
+      code: 'hemodoc fetch https://example.org/report.pdf --out ./report.pdf --require-pdf'
     },
     crawl: {
-      title: '02 CRAWL — hemodoc.crawl',
-      sig: 'needs { HttpTransport } fails { FetchError }',
-      desc: 'Follows RFC 9309 robots.txt rules and walks HTML links breadth-first within explicit depth, page, host, and path-prefix limits.',
-      code:
-'<span class="tk-k">let</span> cfg = hemodoc.crawl.default_crawl_config()\n<span class="tk-k">let</span> result = hemodoc.crawl.crawl(<span class="tk-s">"https://example.org/"</span><span class="tk-p">,</span> cfg)?'
+      title: '02 CRAWL — Discover',
+      sig: 'Polite link walking',
+      desc: 'Follows links on public pages, respects robots.txt, stays inside your depth and folder limits, and finds PDFs automatically.',
+      code: 'hemodoc crawl https://example.org/docs/ --max-depth 2 --pdf-only'
     },
     extract: {
-      title: '03 EXTRACT — hemodoc.pdf & hemodoc.doc',
-      sig: 'needs { PdfExtractor } fails { PdfError }',
-      desc: 'Inspects and extracts PDFs purely in Blood via bloodletting@v0.1.1 (caps: []), splitting pages on \\n\\f\\n, stripping noise, and detecting headings.',
-      code:
-'<span class="tk-k">let</span> text = hemodoc.pdf.extract_pdf_bytes(bytes.view_of())?\n<span class="tk-k">let</span> doc = hemodoc.doc.extract_document(<span class="tk-s">"report.pdf"</span><span class="tk-p">,</span> hemodoc.doc.default_noise_rules())?'
+      title: '03 EXTRACT — Read PDFs',
+      sig: 'Built-in PDF reader',
+      desc: 'Reads text from digital PDFs with accents preserved, keeps page breaks intact, and cleans up repeated page noise.',
+      code: 'hemodoc extract report.pdf --format md --out report.md'
     },
     parse: {
-      title: '04 PARSE — hemodoc.structured.*',
-      sig: 'pure parse · ItemClassifier for tagging',
-      desc: 'Parses English or Portuguese C/E true/false and 5-option multiple-choice booklets with KeyLayout.Auto answer keys and keyword tagging.',
-      code:
-'<span class="tk-k">let</span> parsed = hemodoc.structured.true_false.parse_true_false(text<span class="tk-p">,</span> .Some(key)<span class="tk-p">,</span> cfg)\n<span class="tk-k">let</span> tagged = hemodoc.structured.classifier.classify_assessment(parsed)'
+      title: '04 PARSE — Structure',
+      sig: 'Booklets & answer keys',
+      desc: 'Turns English or Portuguese true/false and multiple-choice exam booklets into structured records with matched answer keys.',
+      code: 'hemodoc parse --profile true_false --input quiz.pdf --answer-key key.pdf --format json'
     },
     export: {
-      title: '05 EXPORT — hemodoc.export',
-      sig: 'pure · zero I/O',
-      desc: 'Serializes documents, crawl summaries, and parsed assessments into deterministic RFC 8259 JSON, streaming JSONL, or clean Markdown.',
-      code:
-'<span class="tk-k">let</span> json = hemodoc.export.encode_assessment_json(tagged)\n<span class="tk-k">let</span> md = hemodoc.export.encode_document_markdown(doc)'
+      title: '05 EXPORT — Save',
+      sig: 'Markdown, JSON, or JSONL',
+      desc: 'Saves extracted reports and parsed booklets as clean Markdown for reading or structured JSON and JSONL for scripts and apps.',
+      code: 'hemodoc run --manifest jobs.json --out-dir ./output --format json'
     }
   };
 
@@ -196,7 +125,7 @@
     detail.innerHTML =
       '<div class="bs-stage-meta"><strong>' + escapeHtml(s.title) + '</strong><span class="bs-stage-sig">' + escapeHtml(s.sig) + '</span></div>' +
       '<p class="bs-stage-desc">' + escapeHtml(s.desc) + '</p>' +
-      '<div class="bs-code-panel"><pre>' + s.code + '</pre></div>';
+      '<div class="bs-code-panel"><pre>' + escapeHtml(s.code) + '</pre></div>';
   }
   renderStage('fetch');
 
@@ -211,73 +140,73 @@
   const CLI_DOCS = {
     inspect: {
       usage: 'hemodoc inspect <file.pdf> [--format json|text]',
-      desc: 'Inspects PDF bytes via bloodletting@v0.1.1 and reports encryption (/Encrypt), exact page count, and /ToUnicode usage.',
+      desc: 'Checks a PDF and reports its page count, whether it is password-protected, and whether it uses text encoding tables.',
       flags: [
-        ['--format json|text', 'Output format (default: text)']
+        ['--format json|text', 'Output as readable text (default) or JSON']
       ],
-      sample: '$ hemodoc inspect report.pdf --format json'
+      sample: 'hemodoc inspect report.pdf --format json'
     },
     extract: {
       usage: 'hemodoc extract <file> [--format md|json|text] [--out <path>] [--from-text] [--strip-line <text>] [--no-default-noise]',
-      desc: 'Extracts pages via pure-Blood PdfExtractor.Native (bloodletting@v0.1.1) by default, strips noise, and emits Markdown (default), JSON, or plain full_text.',
+      desc: 'Reads a digital PDF (or plain text file with --from-text), cleans up repeated headers or footers, and outputs Markdown, JSON, or plain text.',
       flags: [
-        ['--format md|json|text', 'Output serializer (default: md)'],
-        ['--out <path>', 'Write atomically instead of stdout'],
-        ['--from-text', 'Use PdfExtractor.PlainText for .txt input'],
-        ['--strip-line <text>', 'Repeatable extra line pattern to strip'],
-        ['--no-default-noise', 'Disable default_noise_rules()']
+        ['--format md|json|text', 'Output format (default: Markdown)'],
+        ['--out <path>', 'Save output to a file instead of printing'],
+        ['--from-text', 'Read a plain .txt file instead of a PDF'],
+        ['--strip-line <text>', 'Extra repeated line to remove (repeatable)'],
+        ['--no-default-noise', 'Keep all lines without default cleanup rules']
       ],
-      sample: '$ hemodoc extract fixtures/sample-report.txt --from-text --format md'
+      sample: 'hemodoc extract report.pdf --format md --out report.md'
     },
     fetch: {
       usage: 'hemodoc fetch <url> --out <path> [--require-pdf] [--overwrite] [--max-bytes N]',
-      desc: 'Downloads a single resource under HttpTransport.CurlCli with per-hop SSRF checks (no curl -L).',
+      desc: 'Downloads a single public URL safely, checking every redirect hop before following it.',
       flags: [
-        ['--out <path>', 'Destination path (required)'],
-        ['--require-pdf', 'Verify %PDF- magic header'],
-        ['--overwrite', 'Replace existing file instead of skipping'],
-        ['--max-bytes N', 'Override max body size cap']
+        ['--out <path>', 'Where to save the downloaded file (required)'],
+        ['--require-pdf', 'Reject the file unless it is a valid PDF'],
+        ['--overwrite', 'Replace an existing file instead of skipping it'],
+        ['--max-bytes N', 'Set a custom maximum download size']
       ],
-      sample: '$ hemodoc fetch https://example.org/doc.pdf --out /tmp/doc.pdf --require-pdf'
+      sample: 'hemodoc fetch https://example.org/doc.pdf --out ./doc.pdf --require-pdf'
     },
     crawl: {
       usage: 'hemodoc crawl <url> [--max-depth N] [--max-pages N] [--same-host|--any-host] [--path-prefix <p>] [--pdf-only] [--no-robots] [--download-dir <dir>] [--format json|text]',
-      desc: 'Runs bounded BFS link discovery under RFC 9309 robots.txt rules and optionally downloads discovered PDFs.',
+      desc: 'Walks public links while respecting robots.txt, stays within the limits you choose, and can save every PDF it finds.',
       flags: [
-        ['--max-depth / --max-pages', 'Traversal bounds'],
-        ['--same-host | --any-host', 'Restrict crawl host scope'],
-        ['--path-prefix <p>', 'Keep URLs starting with prefix'],
-        ['--pdf-only / --no-robots', 'Filter PDF links or skip robots.txt'],
-        ['--download-dir <dir>', 'Fetch each discovered PDF'],
-        ['--format json|text', 'Default: json (encode_crawl_result_json)']
+        ['--max-depth / --max-pages', 'Limit how deep and how many pages to visit'],
+        ['--same-host | --any-host', 'Stay on the starting domain or follow external links'],
+        ['--path-prefix <p>', 'Only visit links under a specific folder path'],
+        ['--pdf-only / --no-robots', 'List only PDF links, or ignore robots.txt rules'],
+        ['--download-dir <dir>', 'Automatically download each discovered PDF'],
+        ['--format json|text', 'Output as JSON (default) or readable text']
       ],
-      sample: '$ hemodoc crawl https://example.org/docs/ --max-depth 2 --pdf-only --format json'
+      sample: 'hemodoc crawl https://example.org/docs/ --max-depth 2 --pdf-only --format json'
     },
     parse: {
       usage: 'hemodoc parse --profile <document|true_false|multiple_choice> --input <path> [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>] [--booklet <label>] [--split-offset N] [--lang en|pt] [--format json|jsonl|md] [--out <path>] [--from-text] [--strip-line <text>]',
-      desc: 'Parses documents or structured true/false and multiple-choice booklets with KeyLayout.Auto. document rejects jsonl (exit 2).',
+      desc: 'Turns a report or exam booklet into structured JSON, JSONL, or Markdown and automatically detects answer-key layouts.',
       flags: [
-        ['--profile', 'document, true_false, or multiple_choice'],
-        ['--answer-key', 'Main answer key file (KeyLayout.Auto)'],
-        ['--supplemental / -key', 'Optional split booklet & key'],
-        ['--booklet / --split-offset', 'Booklet label and item offset'],
-        ['--lang en|pt', 'Portuguese C/E config when --lang pt'],
-        ['--format json|jsonl|md', 'Output format; warnings go to stderr'],
-        ['--strip-line <text>', 'Repeatable extra line pattern to strip']
+        ['--profile', 'Choose document, true_false, or multiple_choice'],
+        ['--answer-key', 'Optional answer key file to match with items'],
+        ['--supplemental / -key', 'Optional second booklet part and its answer key'],
+        ['--booklet / --split-offset', 'Booklet label and starting question number offset'],
+        ['--lang en|pt', 'Use English (default) or Portuguese booklet rules'],
+        ['--format json|jsonl|md', 'Choose JSON, line-by-line JSONL, or Markdown'],
+        ['--strip-line <text>', 'Extra repeated line to remove (repeatable)']
       ],
-      sample: '$ hemodoc parse --profile true_false --input fixtures/sample-tf-quiz.txt \\\n    --answer-key fixtures/sample-tf-key.txt --from-text --format json'
+      sample: 'hemodoc parse --profile true_false --input quiz.pdf --answer-key key.pdf --format json'
     },
     run: {
       usage: 'hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>] [--out-dir <dir>] [--format json|jsonl|md] [--offline] [--from-text]',
-      desc: 'Executes parse_manifest -> filter_jobs -> fetch_job_files -> pipeline.run_job and writes <out-dir>/<job.id>.<ext>.',
+      desc: 'Runs a batch job list from a JSON file to download, read, and parse multiple documents into an output folder.',
       flags: [
-        ['--manifest <path>', 'JSON file matching manifest.schema.json'],
-        ['--job <id> / --profile <p>', 'Filter manifest jobs'],
-        ['--inbox-dir / --out-dir', 'Local input cache and output directory'],
-        ['--offline', 'Bind HttpTransport.Unavailable (local only)'],
-        ['--from-text', 'Use PdfExtractor.PlainText (default: PdfExtractor.Native)']
+        ['--manifest <path>', 'JSON file listing the documents to process'],
+        ['--job <id> / --profile <p>', 'Run only one job or one document type'],
+        ['--inbox-dir / --out-dir', 'Folders for cached inputs and finished outputs'],
+        ['--offline', 'Use only local files without making web requests'],
+        ['--from-text', 'Read plain .txt inputs instead of PDF files']
       ],
-      sample: '$ hemodoc run --manifest fixtures/sample-manifest.json --inbox-dir fixtures \\\n    --out-dir /tmp/hemodoc-out --from-text --offline --format json'
+      sample: 'hemodoc run --manifest jobs.json --inbox-dir ./inbox --out-dir ./output --offline --format json'
     }
   };
 
@@ -288,12 +217,12 @@
     const rows = d.flags.map((pair) => '<tr><td><code>' + escapeHtml(pair[0]) + '</code></td><td>' + escapeHtml(pair[1]) + '</td></tr>').join('');
     panel.innerHTML =
       '<div class="bs-code-panel">' +
-        '<div class="bs-code-head"><span>usage // ' + escapeHtml(cmd) + '</span><button type="button" class="bs-copy-btn" data-copy-target="cli-sample-code">Copy smoke</button></div>' +
+        '<div class="bs-code-head"><span>usage // ' + escapeHtml(cmd) + '</span><button type="button" class="bs-copy-btn" data-copy-target="cli-sample-code">Copy example</button></div>' +
         '<pre class="bs-cli-usage">' + escapeHtml(d.usage) + '</pre>' +
         '<pre id="cli-sample-code">' + escapeHtml(d.sample) + '</pre>' +
       '</div>' +
       '<p class="bs-stage-desc">' + escapeHtml(d.desc) + '</p>' +
-      '<div class="bs-table-wrap"><table class="bs-table"><thead><tr><th>Flag</th><th>Behavior</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      '<div class="bs-table-wrap"><table class="bs-table"><thead><tr><th>Flag</th><th>What it does</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     const copyBtn = panel.querySelector('.bs-copy-btn');
     if (copyBtn) wireCopy(copyBtn);
   }
@@ -306,187 +235,4 @@
       renderCli(tab.getAttribute('data-cli'));
     });
   });
-
-  // SSRF Validator (client-side pure-JS mirror of src/fetch.blood — zero network fetches)
-  function parseOctet(s) {
-    if (!s || s.length > 3 || !/^\d+$/.test(s)) return null;
-    const n = Number(s);
-    return n <= 255 ? n : null;
-  }
-
-  function parseIpv4(host) {
-    const parts = host.split('.');
-    if (parts.length !== 4) return null;
-    const nums = parts.map(parseOctet);
-    return nums.some((x) => x === null) ? null : nums;
-  }
-
-  function isBlockedIpv4(a, b, c, d) {
-    if (a === 0) return 'IPv4 unspecified range (0.0.0.0/8)';
-    if (a === 127) return 'IPv4 loopback range (127.0.0.0/8)';
-    if (a === 10) return 'IPv4 RFC 1918 private (10.0.0.0/8)';
-    if (a === 172 && b >= 16 && b <= 31) return 'IPv4 RFC 1918 private (172.16.0.0/12)';
-    if (a === 192 && b === 168) return 'IPv4 RFC 1918 private (192.168.0.0/16)';
-    if (a === 169 && b === 254) return 'IPv4 link-local / cloud IMDS (169.254.0.0/16)';
-    if (a === 100 && b >= 64 && b <= 127) return 'IPv4 CGNAT (100.64.0.0/10)';
-    if (a === 100 && b === 100 && c === 100 && d === 200) return 'Alibaba Cloud IMDS (100.100.100.200)';
-    if (a >= 224) return 'IPv4 multicast / reserved (>= 224.0.0.0)';
-    return null;
-  }
-
-  function parseHexGroup(s) {
-    if (!s || s.length > 4 || !/^[0-9a-fA-F]+$/.test(s)) return null;
-    return parseInt(s, 16);
-  }
-
-  function mappedIpv4Reason(tail) {
-    const v4 = parseIpv4(tail);
-    if (v4) return isBlockedIpv4(...v4);
-    const pair = tail.split(':');
-    if (pair.length === 2) {
-      const hi = parseHexGroup(pair[0]);
-      const lo = parseHexGroup(pair[1]);
-      if (hi !== null && lo !== null) {
-        return isBlockedIpv4((hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff);
-      }
-    }
-    return 'IPv4-mapped IPv6 tail failed to parse (fail-closed)';
-  }
-
-  function isBlockedIpv6(rawHost) {
-    const h = rawHost.trim().replace(/^\[|\]$/g, '').toLowerCase();
-    if (!h.includes(':')) return null;
-    if (h === '::' || h === '::1' || h === '0:0:0:0:0:0:0:0' || h === '0:0:0:0:0:0:0:1') {
-      return 'IPv6 unspecified or loopback address';
-    }
-    if (h.startsWith('::ffff:')) {
-      const reason = mappedIpv4Reason(h.slice(7));
-      return reason ? 'IPv4-mapped IPv6 -> ' + reason : null;
-    }
-    if (h.includes(':ffff:')) {
-      const parts = h.split(':ffff:');
-      if (parts.length === 2) {
-        const reason = mappedIpv4Reason(parts[1]);
-        return reason ? 'IPv4-mapped IPv6 -> ' + reason : null;
-      }
-    }
-    const g0 = parseHexGroup(h.split(':')[0]);
-    if (g0 !== null) {
-      if ((g0 & 0xffc0) === 0xfe80) return 'IPv6 link-local (fe80::/10)';
-      if ((g0 & 0xfe00) === 0xfc00) return 'IPv6 unique local (fc00::/7)';
-      if ((g0 & 0xff00) === 0xff00) return 'IPv6 multicast (ff00::/8)';
-    }
-    return null;
-  }
-
-  function validateUrl(raw) {
-    const trimmed = (raw || '').trim();
-    if (!trimmed) return { ok: false, rule: 'validate_url', message: 'URL is empty' };
-    let parsed;
-    try {
-      parsed = new URL(trimmed);
-    } catch {
-      return { ok: false, rule: 'validate_url', message: "malformed URL '" + trimmed + "'" };
-    }
-    const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
-    if (scheme !== 'http' && scheme !== 'https') {
-      return { ok: false, rule: 'scheme_check', message: "disallowed URL scheme '" + scheme + "' (only http and https allowed)" };
-    }
-    if (parsed.username || parsed.password) {
-      return { ok: false, rule: 'userinfo_check', message: 'credentials in URL are forbidden' };
-    }
-    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-    if (!host) {
-      return { ok: false, rule: 'validate_host_ssrf', message: 'SSRF guard: URL host is empty' };
-    }
-    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
-      return { ok: false, rule: 'local_host', message: "SSRF guard: blocked local host '" + parsed.hostname + "'" };
-    }
-    const v4 = parseIpv4(host);
-    if (v4) {
-      const r4 = isBlockedIpv4(...v4);
-      if (r4) return { ok: false, rule: 'is_blocked_ipv4', message: 'SSRF guard: ' + r4 };
-      return { ok: true, rule: 'validate_url', message: 'public IPv4 literal allowed (redirect hops still re-checked)' };
-    }
-    const r6 = isBlockedIpv6(host);
-    if (r6) return { ok: false, rule: 'is_blocked_ipv6', message: 'SSRF guard: ' + r6 };
-    return { ok: true, rule: 'validate_url', message: "allowed host '" + parsed.hostname + "' — scheme '" + scheme + "' verified; 30x hops re-validated without curl -L" };
-  }
-
-  const ssrfInput = document.getElementById('ssrf-input');
-  const ssrfVerdict = document.getElementById('ssrf-verdict');
-
-  function updateSsrf(val) {
-    if (!ssrfVerdict) return;
-    const res = validateUrl(val);
-    ssrfVerdict.setAttribute('data-verdict', res.ok ? 'allowed' : 'blocked');
-    ssrfVerdict.innerHTML =
-      '<div class="bs-verdict-top">' +
-        '<span class="bs-verdict-badge">' + (res.ok ? 'ALLOWED' : 'BLOCKED') + '</span>' +
-        '<span class="bs-verdict-rule">rule // ' + escapeHtml(res.rule) + ' · client-side mirror</span>' +
-      '</div>' +
-      '<p class="bs-verdict-msg">' + escapeHtml(res.message) + '</p>';
-  }
-
-  if (ssrfInput && ssrfVerdict) {
-    updateSsrf(ssrfInput.value);
-    ssrfInput.addEventListener('input', () => {
-      document.querySelectorAll('#ssrf-presets .bs-preset-btn').forEach((b) => {
-        b.setAttribute('aria-pressed', String(b.getAttribute('data-url') === ssrfInput.value.trim()));
-      });
-      updateSsrf(ssrfInput.value);
-    });
-    document.querySelectorAll('#ssrf-presets .bs-preset-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const u = btn.getAttribute('data-url') || '';
-        ssrfInput.value = u;
-        document.querySelectorAll('#ssrf-presets .bs-preset-btn').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-        btn.setAttribute('aria-pressed', 'true');
-        updateSsrf(u);
-      });
-    });
-  }
-
-  const MODULES = [
-    ['hemodoc.text', 'core', 'UTF-8 helpers: slugs, Latin-1 folding, newline/control sanitizing.', 'src/text.blood'],
-    ['hemodoc.json', 'core', 'RFC 8259 writers (JsonObj, FieldSep) and borrowing std.json.Value readers.', 'src/json.blood'],
-    ['hemodoc.pdf', 'extract', 'Pure-Blood bloodletting@v0.1.1 inspection, extract_pdf_bytes, and PdfExtractor.Native.', 'src/pdf.blood'],
-    ['hemodoc.doc', 'extract', 'Pages, noise stripping, heading detection, extract_document.', 'src/doc.blood'],
-    ['hemodoc.fetch', 'network', 'Per-hop SSRF HTTP GET (fetch_bytes, fetch_pdf_bytes, DownloadOptions, download_file).', 'src/fetch.blood'],
-    ['hemodoc.crawl', 'network', 'RFC 9309 robots.txt, HTML link discovery, bounded BFS crawl.', 'src/crawl.blood'],
-    ['hemodoc.export', 'export', 'JSON, JSONL, and Markdown encoders for documents, crawls, assessments.', 'src/export.blood'],
-    ['hemodoc.manifest', 'batch', 'Generic batch job list (parse_manifest, filter_jobs).', 'src/manifest.blood'],
-    ['hemodoc.pipeline', 'batch', 'Offline-testable fetch -> extract -> parse batch runner.', 'src/pipeline.blood'],
-    ['hemodoc.structured.types', 'parse', 'Assessment, ParseConfig, KeywordRule, NoiseConfig, EN/PT presets.', 'src/structured/types.blood'],
-    ['hemodoc.structured.classifier', 'parse', 'Pluggable ItemClassifier (Noop default, weighted KeywordRules).', 'src/structured/classifier.blood'],
-    ['hemodoc.structured.answer_key', 'parse', 'KeyLayout.Auto, explicit key layouts, merge_answer_keys.', 'src/structured/answer_key.blood'],
-    ['hemodoc.structured.true_false', 'parse', 'True/False booklet parser (EN and Portuguese C/E presets).', 'src/structured/true_false.blood'],
-    ['hemodoc.structured.multiple_choice', 'parse', 'Multiple-choice booklet parser with split-booklet support.', 'src/structured/multiple_choice.blood']
-  ];
-
-  const moduleGrid = document.getElementById('module-grid');
-  const moduleSearch = document.getElementById('module-search');
-  const moduleCount = document.getElementById('module-count');
-
-  function renderModules(query) {
-    if (!moduleGrid || !moduleCount) return;
-    const q = (query || '').trim().toLowerCase();
-    const filtered = !q
-      ? MODULES
-      : MODULES.filter((row) => (row[0] + ' ' + row[1] + ' ' + row[2] + ' ' + row[3]).toLowerCase().includes(q));
-    moduleCount.textContent = filtered.length + ' / ' + MODULES.length;
-    moduleGrid.innerHTML = filtered
-      .map((row) =>
-        '<article class="bs-module-card">' +
-          '<div class="bs-module-head"><span class="bs-module-name">' + escapeHtml(row[0]) + '</span><span class="bs-module-tag">' + escapeHtml(row[1]) + '</span></div>' +
-          '<p class="bs-module-desc">' + escapeHtml(row[2]) + '</p>' +
-          '<span class="bs-module-file">' + escapeHtml(row[3]) + '</span>' +
-        '</article>'
-      )
-      .join('');
-  }
-  renderModules('');
-  if (moduleSearch) {
-    moduleSearch.addEventListener('input', () => renderModules(moduleSearch.value));
-  }
 })();
