@@ -2,6 +2,8 @@
 
 > Pure Blood 0.0.25 library and CLI for crawling public HTTP(S) sites, extracting PDF/text documents via our companion `bloodletting@v0.1.1` PDF engine (`caps: []`, zero external PDF binaries), and parsing pluggable structured assessments. MIT licensed. Pre-1.0 with no backward compatibility guarantee. Blood's own TLS stack is pre-alpha and unaudited; live downloads use `HttpTransport.CurlCli` (system `curl`, no `-L`).
 
+This index describes the static GitHub Pages site at https://paulofranco.github.io/hemodoc/ (hemodoc v0.3.1, bloodletting@v0.1.1).
+
 ## Install
 
 Import as a Blood library (root package has `name: "hemodoc"`, no `entry:`; `bloodletting@v0.1.1` resolves transitively with `caps: []`):
@@ -22,7 +24,7 @@ Or build the standalone CLI from the workspace root:
 ## Service Effects
 
 - `hemodoc.fetch.HttpTransport`: default `Unavailable`; `CurlCli` (live curl, no `-L`); `Mock(routes)`
-- `hemodoc.pdf.PdfExtractor`: `Native` (`needs { std.sys.Fs }`, pure-Blood `bloodletting@v0.1.1`, no `std.sys.Process`); `PlainText`; `Stub(text)`; `MapStub(files)`
+- `hemodoc.pdf.PdfExtractor`: `PdfExtractor.Native` (`needs { std.sys.Fs }`, pure-Blood `bloodletting@v0.1.1`, no `std.sys.Process`); `PlainText`; `Stub(text)`; `MapStub(files)`
 - `hemodoc.pdf.extract_pdf_bytes(bytes: [u8]) -> str` (pure, zero host capabilities)
 - `hemodoc.structured.classifier.ItemClassifier`: default `Noop`; `KeywordRules(move rules, move default_category)`
 
@@ -39,18 +41,24 @@ Exit codes: `0` ok, `1` runtime error, `2` usage error.
 - `hemodoc parse --profile <document|true_false|multiple_choice> --input <path> [--supplemental <path>] [--answer-key <path>] [--supplemental-key <path>] [--booklet <label>] [--split-offset N] [--lang en|pt] [--format json|jsonl|md] [--out <path>] [--from-text] [--strip-line <text>]`
 - `hemodoc run --manifest <path> [--job <id>] [--profile <p>] [--inbox-dir <dir>] [--out-dir <dir>] [--format json|jsonl|md] [--offline] [--from-text]`
 
+## Sites & Live Validator
+
+- GitHub Pages mirror (static, client-side SSRF mirror): https://paulofranco.github.io/hemodoc/
+- Cloud Run site (native Blood binary, live `/api/ssrf-check`): https://hemodoc.cloud.run
+- Live server-backed SSRF validator: https://hemodoc.cloud.run/#security
+- PDF engine site: https://bloodletting.cloud.run
+
 ## Docs & Agent Instructions
 
-- Website: https://hemodoc.cloud.run
-- Docs mirror (GitHub Pages): https://paulofranco.github.io/hemodoc/
 - Repository: https://github.com/PauloFranco/hemodoc
-- Changelog: `CHANGELOG.md`
-- Agent skill: `skills/hemodoc/SKILL.md`
-- Docs index: `docs/README.md`
-- Quickstart: `docs/quickstart.md`
-- Library API: `docs/library.md`
-- CLI reference: `docs/cli.md`
-- Architecture: `docs/architecture.md`
-- Security model: `docs/security.md`
-- Manifest schema: `schemas/manifest.schema.json`
-- Sample fixtures: `fixtures/sample-manifest.json`
+- PDF engine repository: https://github.com/PauloFranco/bloodletting
+- Changelog: https://github.com/PauloFranco/hemodoc/blob/main/CHANGELOG.md
+- Agent skill: https://github.com/PauloFranco/hemodoc/blob/main/skills/hemodoc/SKILL.md
+- Docs index: https://github.com/PauloFranco/hemodoc/blob/main/docs/README.md
+- Quickstart: https://github.com/PauloFranco/hemodoc/blob/main/docs/quickstart.md
+- Library API: https://github.com/PauloFranco/hemodoc/blob/main/docs/library.md
+- CLI reference: https://github.com/PauloFranco/hemodoc/blob/main/docs/cli.md
+- Architecture: https://github.com/PauloFranco/hemodoc/blob/main/docs/architecture.md
+- Security model: https://github.com/PauloFranco/hemodoc/blob/main/docs/security.md
+- Manifest schema: https://github.com/PauloFranco/hemodoc/blob/main/schemas/manifest.schema.json
+- Sample fixtures: https://github.com/PauloFranco/hemodoc/blob/main/fixtures/sample-manifest.json
