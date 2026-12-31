@@ -1,13 +1,13 @@
 # Quickstart
 
-`hemodoc` `0.3.1` targets Blood **`0.0.25`** (`workspace.blood` pins `toolchain: "0.0.25"`). Native tests and `blood build` require **Clang 16+** and **LLD**; the VM engine does not.
+`hemodoc` `0.3.1` targets Blood **`0.0.28`** (`workspace.blood` pins `toolchain: "0.0.28"`). Native tests and `blood build` require **Clang 16+** and **LLD**; the VM engine does not.
 
 Supported development platforms: **WSL2 / Linux x86-64** (primary) and **macOS arm64**. On Windows hosts, run Blood inside WSL2.
 
-## 1. Install Blood `0.0.25`
+## 1. Install Blood `0.0.28`
 
 ```sh
-curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25
+curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.28
 export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
 blood --version
 ```

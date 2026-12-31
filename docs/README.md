@@ -2,7 +2,7 @@
 
 | Task | Start here |
 | --- | --- |
-| Install Blood `0.0.25`, import `hemodoc`, and build the CLI | [Quickstart](quickstart.md) |
+| Install Blood `0.0.28`, import `hemodoc`, and build the CLI | [Quickstart](quickstart.md) |
 | Look up namespaces, types, functions, and service layers | [Library API](library.md) |
 | Run `inspect`, `extract`, `fetch`, `crawl`, `parse`, or `run` | [CLI reference](cli.md) |
 | Understand the 5-stage pipeline, `bloodletting`, and manifest batching | [Architecture](architecture.md) |

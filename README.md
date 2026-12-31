@@ -15,12 +15,12 @@
 </p>
 
 > [!WARNING]
-> **hemodoc is early (`0.3.1`) and targets Blood `0.0.25`, with no backward compatibility before `1.0`.**
+> **hemodoc is early (`0.3.1`) and targets Blood `0.0.28`, with no backward compatibility before `1.0`.**
 > Blood's own TLS stack is pre-alpha, TLS 1.3-only, and unaudited. Live public HTTP(S) downloads run through `HttpTransport.CurlCli` (system `curl`, TLS 1.2/1.3).
 
 hemodoc crawls public HTTP(S) pages, extracts PDF and plain-text documents, and parses pluggable true/false and multiple-choice assessments into JSON, JSONL, or Markdown.
 
-- **Pure-Blood PDF engine.** Pure Blood `0.0.25` with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries and no `std.sys.Process` needed for PDF extraction.
+- **Pure-Blood PDF engine.** Pure Blood `0.0.28` with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries and no `std.sys.Process` needed for PDF extraction.
 - **Typed service effects.** Network, PDF extraction, and item classification sit behind `HttpTransport`, `PdfExtractor`, and `ItemClassifier` — wired with `provide { ... }` at entry or test boundaries.
 - **SSRF-hardened per hop.** `validate_url` blocks credentials, non-http(s) schemes, local hosts, private/link-local/CGNAT/IMDS IPv4, private/multicast IPv6, and IPv4-mapped IPv6. System `curl` runs without `-L`.
 - **RFC 9309 crawling.** Exact user-agent or `*` groups, longest matching prefix, `Allow` wins on equal length, BFS traversal with depth/page/prefix caps.
@@ -61,7 +61,7 @@ blood build hemodoc_cli.main --release
 Set up hemodoc from https://github.com/PauloFranco/hemodoc and read skills/hemodoc/SKILL.md.
 ```
 
-See [Quickstart](docs/quickstart.md) for Blood `0.0.25` toolchain setup, library installation, and development commands.
+See [Quickstart](docs/quickstart.md) for Blood `0.0.28` toolchain setup, library installation, and development commands.
 
 ## Pipeline & effects
 

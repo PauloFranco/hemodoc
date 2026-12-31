@@ -1,6 +1,6 @@
 # hemodoc
 
-> Pure Blood 0.0.25 library and CLI for crawling public HTTP(S) sites, extracting PDF/text documents via our companion `bloodletting@v0.1.1` PDF engine (`caps: []`, zero external PDF binaries), and parsing pluggable structured assessments. MIT licensed. Pre-1.0 with no backward compatibility guarantee. Blood's own TLS stack is pre-alpha and unaudited; live downloads use `HttpTransport.CurlCli` (system `curl`, no `-L`).
+> Pure Blood 0.0.28 library and CLI for crawling public HTTP(S) sites, extracting PDF/text documents via our companion `bloodletting@v0.1.1` PDF engine (`caps: []`, zero external PDF binaries), and parsing pluggable structured assessments. MIT licensed. Pre-1.0 with no backward compatibility guarantee. Blood's own TLS stack is pre-alpha and unaudited; live downloads use `HttpTransport.CurlCli` (system `curl`, no `-L`).
 
 This index describes the static GitHub Pages site at https://paulofranco.github.io/hemodoc/ (hemodoc v0.3.1, bloodletting@v0.1.1).
 

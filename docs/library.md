@@ -1,6 +1,6 @@
 # Library API
 
-Every library module lives under `src/` in pure Blood `0.0.25` with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Pure transforms have no `needs` clause; side effects are wired explicitly with `provide { ... } { ... }`.
+Every library module lives under `src/` in pure Blood `0.0.28` with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Pure transforms have no `needs` clause; side effects are wired explicitly with `provide { ... } { ... }`.
 
 Version constant: `hemodoc.VERSION` (`"0.3.1"`, [`src/version.blood`](../src/version.blood)).
 

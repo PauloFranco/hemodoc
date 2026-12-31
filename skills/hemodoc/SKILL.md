@@ -1,11 +1,11 @@
 ---
 name: hemodoc
-description: Use hemodoc (pure Blood 0.0.25 library and CLI) to crawl public HTTP(S) sites, download PDFs safely with per-hop SSRF checks, extract document text/pages, and parse or classify structured true/false and multiple-choice assessments.
+description: Use hemodoc (pure Blood 0.0.28 library and CLI) to crawl public HTTP(S) sites, download PDFs safely with per-hop SSRF checks, extract document text/pages, and parse or classify structured true/false and multiple-choice assessments.
 ---
 
 # hemodoc
 
-Pure Blood `0.0.25` library and CLI with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Core transforms stay pure; I/O and classification run behind three typed service effects wired with `provide { ... } { ... }`.
+Pure Blood `0.0.28` library and CLI with our companion [`bloodletting@v0.1.1`](https://github.com/PauloFranco/bloodletting) PDF engine (`caps: []`) — zero external PDF binaries. Core transforms stay pure; I/O and classification run behind three typed service effects wired with `provide { ... } { ... }`.
 
 ## Pick the right path
 

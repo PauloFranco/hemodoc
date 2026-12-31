@@ -18,19 +18,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld
 
-      - name: Install Blood 0.0.25
+      - name: Install Blood 0.0.28
         run: |
-          # Pin Blood 0.0.25 via the official installer. If --version is
+          # Pin Blood 0.0.28 via the official installer. If --version is
           # rejected, fall back to the installer's default; the next step
-          # still requires 0.0.25 (workspace.blood toolchain pin).
+          # still requires 0.0.28 (workspace.blood toolchain pin).
           curl --retry 5 --retry-delay 2 --retry-all-errors -fsSL https://blood-lang.org/install.sh -o /tmp/blood-install.sh
-          sh /tmp/blood-install.sh --version 0.0.25 || sh /tmp/blood-install.sh
+          sh /tmp/blood-install.sh --version 0.0.28 || sh /tmp/blood-install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Verify Blood version
         run: |
           blood --version
-          blood --version | grep -q '0.0.25'
+          blood --version | grep -q '0.0.28'
 
       - name: Fetch Blood packages
         run: blood pkg fetch
